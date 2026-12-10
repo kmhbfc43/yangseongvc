@@ -25,6 +25,7 @@ const DB_ERRORS: Record<string, [number, string]> = {
   admin_only: [403, "관리자 전용 기능입니다."],
   parcel_required: [400, "먼저 주소 검색으로 대지(지번)를 선택해 주세요."],
   role_change_forbidden: [403, "권한을 변경할 수 없습니다."],
+  rate_limited: [429, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."],
 };
 
 /** Public-data source failures → status + Korean message. Raw detail goes to the server log only. */
