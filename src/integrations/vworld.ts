@@ -39,8 +39,12 @@ async function call(op: string, container: string[], params: Record<string, stri
   const url = `${BASE}/${op}?${qs({ key, domain, format: "json", numOfRows: 100, pageNo: 1, ...params })}`;
   const data = parseJson(`${SOURCE}.${op}`, await getText(`${SOURCE}.${op}`, url, opts)) as Record<string, unknown>;
   // response: { <container>: { field: [...], totalCount, resultCode, resultMsg } }  (container names vary by op)
-  for (const c of container) {
+  // known names first, then any top-level object shaped like a result box (VWorld spellings vary by op)
+  const looksLikeBox = (v: unknown) => !!v && typeof v === "object" && ("field" in v || "resultCode" in v || "totalCount" in v);
+  const names = [...container, ...Object.keys(data).filter((k) => !container.includes(k) && looksLikeBox(data[k]))];
+  for (const c of names) {
     const box = data[c] as { field?: unknown; resultCode?: string; resultMsg?: string } | undefined;
+    if (!looksLikeBox(box)) continue;
     if (!box) continue;
     if (box.resultCode && !["", "OK", "INFO-000"].includes(box.resultCode)) {
       const kind = /KEY|AUTH|INCORRECT_KEY|UNAVAILABLE_KEY/i.test(`${box.resultCode} ${box.resultMsg}`) ? "auth" : "http";
@@ -51,7 +55,7 @@ async function call(op: string, container: string[], params: Record<string, stri
   // explicit error envelope
   const err = (data.response ?? data.error) as { status?: string; error?: { code?: string; text?: string } } | undefined;
   if (err?.error) throw new SourceError(/KEY/i.test(err.error.code ?? "") ? "auth" : "http", `${SOURCE}.${op}`, `${err.error.code} ${err.error.text}`);
-  throw new SourceError("parse", `${SOURCE}.${op}`, `none of ${container.join("/")} in response`);
+  throw new SourceError("parse", `${SOURCE}.${op}`, `no result box; top-level keys: ${Object.keys(data).join(",") || "(none)"}`);
 }
 
 const relation = (v: unknown): LandUseRecord["relation"] => {
