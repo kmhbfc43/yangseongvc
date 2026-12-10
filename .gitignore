@@ -1,0 +1,10 @@
+node_modules
+.next
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+
+# raw API responses from probe runs (may be large / contain keys in URLs)
+tests/fixtures/live/
+.vercel

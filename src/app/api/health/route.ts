@@ -1,0 +1,41 @@
+import { integrationEnv } from "@/server/config";
+import { findAddress, lookupParcel } from "@/server/lookup";
+import { ok } from "@/server/http";
+import type { Parcel } from "@/integrations/juso";
+
+export const dynamic = "force-dynamic";
+
+/** Fixed sample parcel (마포구 연남로5길 24) used only to check that each source answers. */
+const SAMPLE: Parcel = {
+  sigunguCd: "11440", bjdongCd: "12400", platGbCd: "0", bun: "0504", ji: "0042",
+  pnu: "1144012400105040042",
+  jibunAddr: "서울특별시 마포구 연남동 504-42", roadAddr: "서울특별시 마포구 연남로5길 24",
+  sidoName: "서울특별시", sigunguName: "마포구", bdMgtSn: "1144012400105040042016359",
+};
+
+/**
+ * GET /api/health            → which keys are set (booleans only) and the serving region
+ * GET /api/health?deep=1     → also calls every source once; requires header x-health-token = HEALTH_TOKEN
+ */
+export async function GET(req: Request) {
+  const env = integrationEnv();
+  const configured = {
+    supabase: !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
+    dataGoKr: !!env.DATA_GO_KR_KEY,
+    juso: !!env.JUSO_API_KEY,
+    vworld: !!env.VWORLD_API_KEY,
+    vworldDomain: env.VWORLD_DOMAIN || null,
+  };
+  const base = { region: process.env.VERCEL_REGION ?? "local", configured };
+
+  const deep = new URL(req.url).searchParams.get("deep") === "1";
+  const token = process.env.HEALTH_TOKEN;
+  if (!deep) return ok(base);
+  if (!token || req.headers.get("x-health-token") !== token) return ok({ ...base, deep: "token_required" });
+
+  let juso: string;
+  try { juso = (await findAddress("연남로5길 24", env)).length ? "ok" : "empty"; }
+  catch (e) { juso = `error: ${(e as Error).message}`; }
+  const { profile } = await lookupParcel(SAMPLE, env);
+  return ok({ ...base, sources: { juso, ...profile.sources } });
+}

@@ -1,0 +1,144 @@
+import { z } from "zod";
+
+const area = z.number().finite().nonnegative().max(10_000);
+const won = z.number().int().nonnegative().max(100_000_000_000);
+const yesNoUnknown = z.enum(["yes", "no", "unknown"]);
+const buildingType = z.enum(["multi_unit", "detached", "multi_household"]);
+
+/** Parcel chosen from the address search (codes are re-checked by the architect's registry pull) */
+export const ParcelSchema = z.object({
+  sigunguCd: z.string().regex(/^\d{5}$/),
+  bjdongCd: z.string().regex(/^\d{5}$/),
+  platGbCd: z.enum(["0", "1"]),
+  bun: z.string().regex(/^\d{4}$/),
+  ji: z.string().regex(/^\d{4}$/),
+  pnu: z.string().regex(/^\d{19}$/),
+  jibunAddr: z.string().max(200),
+  roadAddr: z.string().max(200),
+  sidoName: z.string().max(30),
+  sigunguName: z.string().max(30),
+  bdMgtSn: z.string().max(40).nullable(),
+}).refine((p) => p.pnu.startsWith(p.sigunguCd + p.bjdongCd) && p.pnu.slice(11, 15) === p.bun && p.pnu.slice(15) === p.ji, {
+  message: "parcel codes and PNU disagree",
+});
+
+export const SubmitCaseSchema = z.object({
+  parcel: ParcelSchema.optional(),
+  address: z.string().trim().min(5).max(200),
+  sido: z.string().trim().max(30).optional(),
+  sigungu: z.string().trim().max(30).optional(),
+  buildingType: buildingType.optional(),
+  violationSummary: z.string().trim().max(500).default(""),
+  estViolationArea: area.optional(),
+  completedByCutoff: yesNoUnknown.default("unknown"),
+  note: z.string().trim().max(2000).optional(),
+  ownerName: z.string().trim().min(1).max(50),
+  ownerPhone: z.string().trim().regex(/^0\d{1,2}-?\d{3,4}-?\d{4}$/, "전화번호 형식"),
+  consentPrivacy: z.literal(true),
+  consentThirdParty: z.literal(true),
+});
+
+export const EligibilitySchema = z.object({
+  buildingType,
+  completedByCutoff: yesNoUnknown,
+  residentialFloorArea: area,
+  totalFloorArea: area,
+  unitExclusiveAreas: z.array(z.object({ unit: z.string().max(20), area })).max(200).optional(),
+  localDetachedMax: z.number().min(165).max(330).nullable().optional(),
+  neighborhoodFacilityUsedAsHousing: z.boolean().optional(),
+  usedAsHousingSinceCutoff: yesNoUnknown.optional(),
+  zones: z
+    .array(
+      z.object({
+        zone: z.enum([
+          "planning_facility_site", "greenbelt", "military_protection", "road_side_zone",
+          "urban_development_zone", "redevelopment_zone", "protected_forest", "disaster_or_env_zone",
+        ]),
+        exceptionApplies: z.boolean().optional(),
+      }),
+    )
+    .optional(),
+  approvedUnderPriorActWithoutOwnershipChange: z.boolean().optional(),
+  roadWidthM: z.number().min(0).max(100).nullable().optional(),
+  landRight: z.enum(["owned", "consent", "public_land_ok", "none", "unknown"]).optional(),
+  hasUnpaidPenalties: z.boolean().optional(),
+});
+
+const index = z.number().positive().max(5);
+
+export const EstimateSchema = z.object({
+  /** 기준일 (보통 신고일). 없으면 서버가 오늘 날짜(한국 시간)를 사용 */
+  asOfDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  stdValue: z.discriminatedUnion("mode", [
+    z.object({ mode: z.literal("official"), perSqm: won, valueYear: z.number().int().min(2000).max(2100).optional() }),
+    z.object({
+      mode: z.literal("estimated"),
+      basePrice: won.optional(),
+      structureIndex: index,
+      usageIndex: index,
+      locationIndex: index,
+      residualRate: z.number().positive().max(1),
+      adjustment: index.optional(),
+    }),
+  ]),
+  items: z
+    .array(
+      z.object({
+        id: z.string().max(40),
+        label: z.string().max(100),
+        kind: z.enum(["bcr_excess", "far_excess", "unpermitted", "unreported", "other"]),
+        areaSqm: area,
+        otherShare: z.number().min(0).max(0.1).optional(),
+        ordinanceRate: z.number().min(0).max(1).optional(),
+        previouslyPenalized: z.boolean(),
+        createsFloorArea: z.boolean(),
+        smallTestArea: area.nullable().optional(),
+      }),
+    )
+    .min(1)
+    .max(50),
+  penalty: z.object({
+    isResidential: z.boolean(),
+    areaForSmallTest: area.nullable(),
+    smallResidentialReduction: z.number().min(0).max(0.5).optional(),
+    otherItemsQualifyForReduction: z.boolean().optional(),
+    aggravation: z.number().min(0).max(1).optional(),
+  }),
+  fine: z.object({
+    priorPenaltyCount: z.number().int().min(0).max(100),
+    priorPenaltyPaid: won,
+    jeonseVictimPurchase: z.boolean().optional(),
+  }),
+  tax: z.object({ actualCost: won.nullable().optional(), ruralTaxExempt: z.boolean().optional() }),
+  parking: z.object({
+    unitIncreasingMajorRepair: z.boolean(),
+    neighborhoodFacilityHousing: z.boolean(),
+    jeonseVictimPurchase: z.boolean().optional(),
+    requiredSlots: z.number().int().min(0).max(100).optional(),
+    costPerSlot: won.nullable().optional(),
+    ordinanceWaiver: z.boolean().optional(),
+  }),
+  unpaidPenalties: won.optional(),
+});
+
+export const SurveySchema = z.object({
+  eligibility: EligibilitySchema,
+  estimate: EstimateSchema.optional(),
+  /** free-form survey details kept on the case (현장조사서 항목 등) */
+  building: z.record(z.string(), z.unknown()).optional(),
+});
+
+export const StageSchema = z.object({
+  to: z.enum(["contracted", "surveying", "filed", "under_review", "fine_issued", "approved", "rejected", "withdrawn"]),
+  note: z.string().max(1000).optional(),
+  filedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
+export const ContractSchema = z.object({
+  feeKrw: won,
+  scope: z.string().trim().min(5).max(2000),
+  termsVersion: z.string().max(40),
+});
+
+export const SignSchema = z.object({ feeSeen: won });
+export const ClaimSchema = z.object({ officeId: z.string().uuid() });

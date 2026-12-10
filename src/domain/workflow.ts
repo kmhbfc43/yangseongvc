@@ -1,0 +1,58 @@
+/**
+ * Case lifecycle. The database enforces the same table (see supabase/migrations, function
+ * `app.allowed_transition`); tests/db/workflow-parity.test.ts checks the two stay identical.
+ */
+export const STAGES = [
+  "submitted", // 01 상담 접수 (배차 대기)
+  "claimed", // 02 건축사 수임
+  "contracted", // 03 용역계약 체결
+  "surveying", // 04 현장조사·설계도서 작성
+  "filed", // 05 구청 신고 접수 (특정건축물법 제4조)
+  "under_review", // 06 건축위원회 심의 (제6조, 30일)
+  "fine_issued", // 07 과태료 부과·납부 (제9조)
+  "approved", // 08 사용승인서 발급
+  "rejected", // 반려·부적합
+  "withdrawn", // 신청 철회
+] as const;
+export type Stage = (typeof STAGES)[number];
+
+export const STAGE_LABEL: Record<Stage, string> = {
+  submitted: "상담 접수",
+  claimed: "건축사 수임",
+  contracted: "용역계약 체결",
+  surveying: "현장조사·도서작성",
+  filed: "구청 신고 접수",
+  under_review: "건축위원회 심의",
+  fine_issued: "과태료 납부",
+  approved: "사용승인 완료",
+  rejected: "반려",
+  withdrawn: "철회",
+};
+
+export type Role = "citizen" | "architect" | "admin";
+
+/** [from, to, roles allowed]. Admin may also perform any listed transition. */
+export const TRANSITIONS: ReadonlyArray<readonly [Stage, Stage, readonly Role[]]> = [
+  ["submitted", "claimed", ["architect"]], // via claim_case() only
+  ["claimed", "submitted", ["architect"]], // 수임 포기 → 대기열 복귀
+  ["claimed", "contracted", ["architect", "citizen"]], // via sign_contract() when both signed
+  ["contracted", "surveying", ["architect"]],
+  ["surveying", "filed", ["architect"]],
+  ["filed", "under_review", ["architect"]],
+  ["filed", "rejected", ["architect"]],
+  ["under_review", "fine_issued", ["architect"]],
+  ["under_review", "rejected", ["architect"]],
+  ["fine_issued", "approved", ["architect"]],
+  ["submitted", "withdrawn", ["citizen"]],
+  ["claimed", "withdrawn", ["citizen"]],
+];
+
+export const TERMINAL: readonly Stage[] = ["approved", "rejected", "withdrawn"];
+
+export function canTransition(from: Stage, to: Stage, role: Role): boolean {
+  return TRANSITIONS.some(([f, t, roles]) => f === from && t === to && (role === "admin" || roles.includes(role)));
+}
+
+export function nextStages(from: Stage, role: Role): Stage[] {
+  return TRANSITIONS.filter(([f, , roles]) => f === from && (role === "admin" || roles.includes(role))).map(([, t]) => t);
+}

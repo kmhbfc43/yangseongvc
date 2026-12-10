@@ -1,0 +1,55 @@
+import { NextResponse } from "next/server";
+import { ZodError, type ZodType } from "zod";
+
+/** Database exception codes (raised in SQL functions) → HTTP status + Korean message */
+const DB_ERRORS: Record<string, [number, string]> = {
+  auth_required: [401, "로그인이 필요합니다."],
+  consent_required: [400, "개인정보 수집·이용 및 제3자 제공 동의가 필요합니다."],
+  address_required: [400, "대지위치를 입력해 주세요."],
+  contact_required: [400, "성명과 연락처를 입력해 주세요."],
+  office_not_dispatchable: [403, "승인된 사무소만 수임할 수 있습니다."],
+  too_many_open_claims: [429, "계약 전 수임 건이 10건을 넘었습니다. 기존 건을 계약하거나 반환하세요."],
+  already_claimed: [409, "이미 다른 사무소가 수임한 사건입니다."],
+  cannot_release: [409, "계약 전 사건만 반환할 수 있습니다."],
+  cannot_propose: [409, "계약을 제안할 수 없는 상태입니다."],
+  cannot_sign: [409, "서명할 수 없는 상태입니다."],
+  contract_changed: [409, "계약 조건이 변경되었습니다. 다시 확인 후 서명해 주세요."],
+  not_found: [404, "사건을 찾을 수 없습니다."],
+  forbidden: [403, "권한이 없습니다."],
+  case_locked: [423, "관리자에 의해 잠긴 사건입니다."],
+  use_dedicated_function: [400, "이 단계는 수임·계약 기능으로만 변경됩니다."],
+  transition_not_allowed: [409, "허용되지 않는 단계 변경입니다."],
+  filed_at_required: [400, "신고 접수일을 입력해 주세요."],
+  outside_filing_window: [400, "신고기간(2026.12.17~2028.06.16) 밖의 날짜입니다."],
+  admin_only: [403, "관리자 전용 기능입니다."],
+  parcel_required: [400, "먼저 주소 검색으로 대지(지번)를 선택해 주세요."],
+  role_change_forbidden: [403, "권한을 변경할 수 없습니다."],
+};
+
+export function ok(data: unknown, status = 200) {
+  return NextResponse.json({ ok: true, data }, { status });
+}
+
+export function fail(e: unknown) {
+  if (e instanceof ZodError) {
+    return NextResponse.json({ ok: false, error: "invalid_input", issues: e.issues }, { status: 400 });
+  }
+  const msg = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e);
+  const code = Object.keys(DB_ERRORS).find((k) => msg.includes(k));
+  if (code) {
+    const [status, message] = DB_ERRORS[code]!;
+    return NextResponse.json({ ok: false, error: code, message }, { status });
+  }
+  console.error(e);
+  return NextResponse.json({ ok: false, error: "server_error", message: "처리 중 오류가 발생했습니다." }, { status: 500 });
+}
+
+export async function body<T>(req: Request, schema: ZodType<T>): Promise<T> {
+  return schema.parse(await req.json());
+}
+
+/** Supabase returns { data, error }; turn error into a throw so fail() maps it. */
+export function unwrap<T>(r: { data: T; error: { message: string } | null }): T {
+  if (r.error) throw new Error(r.error.message);
+  return r.data;
+}
