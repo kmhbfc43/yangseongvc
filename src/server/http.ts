@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError, type ZodType } from "zod";
+import { SourceError, type SourceErrorKind } from "@/integrations/http";
 
 /** Database exception codes (raised in SQL functions) → HTTP status + Korean message */
 const DB_ERRORS: Record<string, [number, string]> = {
@@ -26,11 +27,29 @@ const DB_ERRORS: Record<string, [number, string]> = {
   role_change_forbidden: [403, "권한을 변경할 수 없습니다."],
 };
 
+/** Public-data source failures → status + Korean message. Raw detail goes to the server log only. */
+const SOURCE_ERRORS: Record<SourceErrorKind, [number, string]> = {
+  not_configured: [503, "API 인증키가 서버에 설정되지 않았습니다 (Vercel 환경변수 확인)."],
+  auth: [502, "API 인증키가 거부되었습니다 (키 또는 등록 도메인 확인)."],
+  quota: [429, "API 일일 호출 한도를 초과했습니다."],
+  timeout: [504, "외부 API 응답 시간이 초과되었습니다."],
+  network: [502, "외부 API에 연결하지 못했습니다 (해외 IP 차단 가능성: 서버 지역 확인)."],
+  http: [502, "외부 API가 오류를 반환했습니다."],
+  bad_request: [400, "검색어 형식이 올바르지 않습니다."],
+  no_data: [404, "조회 결과가 없습니다."],
+  parse: [502, "외부 API 응답을 해석하지 못했습니다."],
+};
+
 export function ok(data: unknown, status = 200) {
   return NextResponse.json({ ok: true, data }, { status });
 }
 
 export function fail(e: unknown) {
+  if (e instanceof SourceError) {
+    console.error(e.message);
+    const [status, message] = SOURCE_ERRORS[e.kind];
+    return NextResponse.json({ ok: false, error: `source_${e.kind}`, source: e.source, message }, { status });
+  }
   if (e instanceof ZodError) {
     return NextResponse.json({ ok: false, error: "invalid_input", issues: e.issues }, { status: 400 });
   }

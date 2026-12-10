@@ -54,7 +54,7 @@ export async function searchAddress(keyword: string, key: string | undefined, op
   const common = data.results?.common;
   if (!common) throw new SourceError("parse", SOURCE, "missing results.common");
   if (common.errorCode && common.errorCode !== "0") {
-    const kind = ["E0001", "E0014", "E0015"].includes(common.errorCode) ? "auth" : "bad_request";
+    const kind = ["E0001", "E0014", "E0015"].includes(common.errorCode) ? "auth" : common.errorCode.startsWith("E") ? "bad_request" : "http";
     throw new SourceError(kind, SOURCE, `${common.errorCode} ${common.errorMessage ?? ""}`);
   }
   return asArray<Record<string, unknown>>(data.results?.juso).map(toCandidate).filter((c): c is AddressCandidate => c !== null);
