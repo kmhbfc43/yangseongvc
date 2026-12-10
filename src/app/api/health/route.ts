@@ -15,7 +15,8 @@ const SAMPLE: Parcel = {
 
 /**
  * GET /api/health            → which keys are set (booleans only) and the serving region
- * GET /api/health?deep=1     → also calls every source once; requires header x-health-token = HEALTH_TOKEN
+ * GET /api/health?deep=1     → also calls every source once; requires HEALTH_TOKEN
+ *                              (header x-health-token, or &token= for tools that can't send headers)
  */
 export async function GET(req: Request) {
   const env = integrationEnv();
@@ -28,10 +29,12 @@ export async function GET(req: Request) {
   };
   const base = { region: process.env.VERCEL_REGION ?? "local", configured };
 
-  const deep = new URL(req.url).searchParams.get("deep") === "1";
+  const params = new URL(req.url).searchParams;
+  const deep = params.get("deep") === "1";
   const token = process.env.HEALTH_TOKEN;
   if (!deep) return ok(base);
-  if (!token || req.headers.get("x-health-token") !== token) return ok({ ...base, deep: "token_required" });
+  const given = req.headers.get("x-health-token") ?? params.get("token");
+  if (!token || given !== token) return ok({ ...base, deep: "token_required" });
 
   let juso: string;
   try { juso = (await findAddress("연남로5길 24", env)).length ? "ok" : "empty"; }
