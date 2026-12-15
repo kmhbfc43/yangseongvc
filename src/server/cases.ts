@@ -3,6 +3,7 @@ import { checkEligibility, estimateCase, RULES_VERSION } from "@/domain";
 import type { Supabase } from "@/lib/supabase/server";
 import { unwrap } from "./http";
 import { addCaseToken, readCaseTokens, tokenFor } from "./citizenCookie";
+import { CONSENT_VERSION } from "@/consent";
 import type {
   ContractSchema, EligibilitySchema, EstimateSchema, StageSchema, SubmitCaseSchema, SurveySchema,
 } from "./schemas";
@@ -28,6 +29,8 @@ export async function submitCase(sb: Supabase, i: z.infer<typeof SubmitCaseSchem
     p_completed_by_cutoff: i.completedByCutoff,
     p_intake: {
       note: i.note ?? null,
+      // 어떤 문구에 동의했는지 기록 (src/consent.ts)
+      consentVersion: CONSENT_VERSION,
       ...(i.parcel ? { parcel: i.parcel } : {}),
       // 자가진단: 입력값과 서버 재계산 결과를 함께 보관 (민원인이 본 금액을 건축사가 그대로 확인)
       ...(i.selfCheck && (i.selfCheck.eligibility || i.selfCheck.estimate)

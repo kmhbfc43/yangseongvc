@@ -240,3 +240,14 @@ describe("사무소 정보·동료", () => {
     expect(await as(db, U.admin, `select name from storage.objects where bucket_id='office-docs'`)).toHaveLength(1);
   });
 });
+
+describe("공개 사무소 목록 (제3자 제공 받는 곳 안내)", () => {
+  it("로그인 없이 승인 사무소만, 사업자 공개 정보만", async () => {
+    const rows = await as<Record<string, unknown>>(db, null, `select * from public.public_offices()`);
+    const names = rows.map((r) => r.name);
+    expect(names).toContain("우리건축");
+    expect(names).not.toContain("대기건축");
+    expect(rows[0]!.is_operator).toBe(true);
+    expect(Object.keys(rows[0]!).sort()).toEqual(["address", "is_operator", "name", "phone", "representative_name", "service_sigungu"]);
+  });
+});

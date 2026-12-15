@@ -11,6 +11,7 @@ export default function Footer() {
           <Link href="/calc">자세히 계산하기</Link>
           <Link href="/my">내 접수</Link>
           <Link href="/partner">건축사사무소 참여</Link>
+          <Link href="/offices">참여 사무소 목록</Link>
           <Link href="/privacy"><strong>개인정보처리방침</strong></Link>
           <Link href="/terms">이용약관</Link>
         </div>

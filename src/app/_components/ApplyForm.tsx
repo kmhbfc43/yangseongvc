@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { ASSIGNMENT_NOTICE, PRIVACY_CONSENT, THIRD_PARTY_CONSENT } from "@/consent";
 import { useState } from "react";
 import { api } from "./api";
 
@@ -132,10 +133,31 @@ export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
         <label className="f"><span>남기실 말씀 (선택)</span>
           <textarea value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} placeholder="연락 가능한 시간, 건물 사정 등" />
         </label>
+        <p className="small" style={{ margin: "4px 0 10px" }}>{ASSIGNMENT_NOTICE}</p>
         <label className="check"><input type="checkbox" checked={cPrivacy} onChange={(e) => setCPrivacy(e.target.checked)} />
-          <span>[필수] 개인정보 수집·이용에 동의합니다. <span className="muted small">(항목: 성명, 연락처, 건물 주소 · 목적: 양성화 상담 및 신고 대행 연결 · 보유: 상담 종료 또는 신고 완료 후 3년)</span></span></label>
+          <span>[필수] 개인정보 수집·이용에 동의합니다.</span></label>
+        <details className="consent">
+          <summary>수집·이용 내용 보기</summary>
+          <dl className="facts">
+            <dt>목적</dt><dd>{PRIVACY_CONSENT.purpose}</dd>
+            <dt>항목</dt><dd>{PRIVACY_CONSENT.items}</dd>
+            <dt>보유 기간</dt><dd>{PRIVACY_CONSENT.retention}</dd>
+            <dt>거부할 권리</dt><dd>{PRIVACY_CONSENT.refusal}</dd>
+          </dl>
+        </details>
         <label className="check"><input type="checkbox" checked={cThird} onChange={(e) => setCThird(e.target.checked)} />
-          <span>[필수] 상담을 맡는 건축사사무소에 위 정보를 제공하는 데 동의합니다.</span></label>
+          <span>[필수] 배정된 건축사사무소에 위 정보를 제공하는 데 동의합니다.</span></label>
+        <details className="consent">
+          <summary>제3자 제공 내용 보기</summary>
+          <dl className="facts">
+            <dt>받는 곳</dt><dd>{THIRD_PARTY_CONSENT.recipient} (<Link href="/offices" target="_blank">목록 보기</Link>)</dd>
+            <dt>목적</dt><dd>{THIRD_PARTY_CONSENT.purpose}</dd>
+            <dt>항목</dt><dd>{THIRD_PARTY_CONSENT.items}</dd>
+            <dt>보유 기간</dt><dd>{THIRD_PARTY_CONSENT.retention}</dd>
+            <dt>거부할 권리</dt><dd>{THIRD_PARTY_CONSENT.refusal}</dd>
+          </dl>
+        </details>
+        <p className="small muted" style={{ margin: "8px 0 0" }}>신청하면 <Link href="/terms" target="_blank">이용약관</Link>에 동의하는 것으로 봅니다. 자세한 내용은 <Link href="/privacy" target="_blank">개인정보처리방침</Link>을 확인하세요.</p>
         <div className="actions" style={{ justifyContent: "flex-end" }}>
           <button className="btn" disabled={busy || !ready}>{busy ? "접수 중…" : "상담 신청하기"}</button>
         </div>

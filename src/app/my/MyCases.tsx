@@ -43,6 +43,9 @@ function CaseCard({ c, onChanged }: { c: CitizenCase; onChanged: () => void }) {
       {c.officeName && (
         <p className="small muted" style={{ margin: "4px 0" }}>담당: {c.officeName}{c.officePhone ? ` · ${c.officePhone}` : ""}</p>
       )}
+      {c.officeName && c.stage === "claimed" && !c.citizenSigned && (
+        <p className="small muted" style={{ margin: "4px 0" }}>계약은 {c.officeName}와(과) 직접 맺습니다. 다른 사무소를 원하시면 계약 전에 철회하거나 운영 사무소에 변경을 요청해 주세요.</p>
+      )}
       {c.estimateTotal != null && (
         <p className="small" style={{ margin: "4px 0" }}>건축사 현장조사 기준 예상 부담금(과태료·세금 등): <strong>{won(c.estimateTotal)}</strong> <span className="muted">— 최종 금액은 구청 부과액으로 정해집니다</span></p>
       )}
