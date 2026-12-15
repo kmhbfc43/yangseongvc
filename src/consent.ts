@@ -11,7 +11,7 @@ export const CONSENT_VERSION = "2026-12-v2";
 export const CONSENT_ITEMS = "성명, 휴대전화 번호, 건물 주소, 자가진단에 입력한 건물 정보, 남긴 메모";
 
 export const PRIVACY_CONSENT = {
-  purpose: "양성화 상담 접수, 담당 건축사사무소 배정, 진행 상황 안내",
+  purpose: "양성화 상담 접수, 담당 건축사사무소 배정, 전화·문자메시지로 진행 상황 안내 (광고 문자는 보내지 않음)",
   items: CONSENT_ITEMS,
   retention: "상담 종료 또는 신고 완료 후 3년",
   refusal: "동의하지 않을 수 있습니다. 다만 동의하지 않으면 온라인 상담 신청을 할 수 없습니다.",
