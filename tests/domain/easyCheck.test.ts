@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { easyCheck, type EasyAnswers } from "@/domain/easyCheck";
+import { checkEligibility, estimateCase } from "@/domain";
+import { EligibilitySchema, EstimateSchema } from "@/server/schemas";
+
+const base: EasyAnswers = {
+  violations: ["rooftop"], building: "detached", completed: "yes", size: "s165", residentialHalf: "unknown", area: "a20", paid: "never",
+};
+const AS_OF = "2027-01-15";
+
+describe("1분 자가진단 판단", () => {
+  it("2023년 이전 완공 165㎡ 이하 단독, 옥탑 증축 → 가능성 높음", () => {
+    const r = easyCheck(base, AS_OF);
+    expect(r.verdict).toBe("likely");
+    expect(r.reasons.every((x) => x.tone === "ok")).toBe(true);
+  });
+  it("2024년 이후 완공 → 어려움", () => {
+    expect(easyCheck({ ...base, completed: "no" }, AS_OF).verdict).toBe("unlikely");
+  });
+  it("완공 시기 모름·면적 모름·종류 모름 → 확인 필요", () => {
+    expect(easyCheck({ ...base, completed: "unknown" }, AS_OF).verdict).toBe("check");
+    expect(easyCheck({ ...base, size: "unknown" }, AS_OF).verdict).toBe("check");
+    expect(easyCheck({ ...base, building: "unknown", size: "unknown" }, AS_OF).verdict).toBe("check");
+    expect(easyCheck({ ...base, violations: ["unknown"] }, AS_OF).verdict).toBe("check");
+  });
+  it("면적 기준은 엔진과 같음: 단독 165~330 확인 필요, 330 초과 어려움 / 빌라 85 초과 어려움 / 다가구 660 초과 어려움", () => {
+    expect(easyCheck({ ...base, size: "s330" }, AS_OF).verdict).toBe("check");
+    expect(easyCheck({ ...base, size: "over" }, AS_OF).verdict).toBe("unlikely");
+    expect(easyCheck({ ...base, building: "villa", size: "s85" }, AS_OF).verdict).toBe("likely");
+    expect(easyCheck({ ...base, building: "villa", size: "over" }, AS_OF).verdict).toBe("unlikely");
+    expect(easyCheck({ ...base, building: "multi_household", size: "s660" }, AS_OF).verdict).toBe("likely");
+    expect(easyCheck({ ...base, building: "multi_household", size: "over" }, AS_OF).verdict).toBe("unlikely");
+  });
+  it("근생 → 주택: 절반 이상 주거가 아니면 어려움, 모르면 확인 필요, 주차·소방 안내", () => {
+    const n = { ...base, building: "ngs_building" as const, size: "s660" as const, violations: ["ngs_housing" as const] };
+    expect(easyCheck({ ...n, residentialHalf: "no" }, AS_OF).verdict).toBe("unlikely");
+    expect(easyCheck({ ...n, residentialHalf: "unknown" }, AS_OF).verdict).toBe("check");
+    const ok = easyCheck({ ...n, residentialHalf: "yes" }, AS_OF);
+    expect(ok.verdict).toBe("likely");
+    expect(ok.notes.join(" ")).toMatch(/주차장/);
+    expect(ok.documents.join(" ")).toMatch(/전입/);
+  });
+});
+
+describe("1분 자가진단 금액 범위", () => {
+  it("범위의 양 끝이 상세 엔진 계산과 정확히 같음 (단독 20㎡ 증축, 10~20㎡ 구간)", () => {
+    const r = easyCheck(base, AS_OF)!;
+    const est = (area: number) => estimateCase({
+      asOfDate: AS_OF, stdValue: { mode: "estimated", structureIndex: 1, usageIndex: 1, locationIndex: 1, residualRate: 0.8 },
+      items: [{ id: "x", label: "x", kind: "unpermitted", areaSqm: area, previouslyPenalized: false, createsFloorArea: true, smallTestArea: null }],
+      penalty: { isResidential: true, areaForSmallTest: null, otherItemsQualifyForReduction: false },
+      fine: { priorPenaltyCount: 0, priorPenaltyPaid: 0 }, tax: {}, parking: { unitIncreasingMajorRepair: false, neighborhoodFacilityHousing: false },
+    });
+    expect(r.cost!.total.low).toBe(est(10).fine.total + est(10).tax.total);
+    expect(r.cost!.total.high).toBe(est(20).fine.total + est(20).tax.total);
+    expect(r.cost!.total.low).toBeLessThan(r.cost!.total.high);
+  });
+  it("이행강제금을 낸 횟수만큼 줄고, 5번 이상이면 과태료 0", () => {
+    const never = easyCheck(base, AS_OF).cost!.fine.high;
+    const two = easyCheck({ ...base, paid: "2" }, AS_OF).cost!.fine.high;
+    expect(two).toBeCloseTo((never * 3) / 5, -1);
+    expect(easyCheck({ ...base, paid: "5plus" }, AS_OF).cost!.fine).toEqual({ low: 0, high: 0 });
+    const unk = easyCheck({ ...base, paid: "unknown" }, AS_OF).cost!.fine;
+    expect(unk.low).toBe(0);
+    expect(unk.high).toBe(never);
+  });
+  it("60㎡ 이하 빌라는 감경 반영, 모르면 범위 아래쪽만 감경", () => {
+    const v = { ...base, building: "villa" as const, violations: ["balcony" as const] };
+    const s60 = easyCheck({ ...v, size: "s60" }, AS_OF).cost!.fine;
+    const s85 = easyCheck({ ...v, size: "s85" }, AS_OF).cost!.fine;
+    const unk = easyCheck({ ...v, size: "unknown" }, AS_OF).cost!.fine;
+    expect(s60.high).toBeLessThan(s85.high);
+    expect(unk.low).toBe(s60.low);
+    expect(unk.high).toBe(s85.high);
+  });
+  it("방 쪼개기만 있으면 바닥면적이 늘지 않아 취득세 0", () => {
+    const r = easyCheck({ ...base, violations: ["split_units"] }, AS_OF);
+    expect(r.cost!.tax).toEqual({ low: 0, high: 0 });
+    expect(r.cost!.fine.high).toBeGreaterThan(0);
+  });
+  it("넓이나 위반 종류를 모르면 금액 없음", () => {
+    expect(easyCheck({ ...base, area: "unknown" }, AS_OF).cost).toBeNull();
+    expect(easyCheck({ ...base, violations: ["unknown"] }, AS_OF).cost).toBeNull();
+  });
+  it("건축사에게 넘기는 엔진 입력은 서버 검증을 통과하고 같은 판단을 냄", () => {
+    for (const a of [base, { ...base, building: "villa" as const, size: "s60" as const }, { ...base, building: "ngs_building" as const, violations: ["ngs_housing" as const], residentialHalf: "yes" as const, size: "s660" as const }]) {
+      const r = easyCheck(a, AS_OF);
+      expect(() => EligibilitySchema.parse(r.engine.eligibility)).not.toThrow();
+      if (r.engine.estimate) expect(() => EstimateSchema.parse(r.engine.estimate)).not.toThrow();
+      const v = checkEligibility(r.engine.eligibility).verdict;
+      expect({ likely: "eligible", check: "needs_review", unlikely: "ineligible" }[r.verdict]).toBe(v);
+    }
+  });
+});

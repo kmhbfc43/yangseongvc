@@ -1,0 +1,38 @@
+/**
+ * 운영자 정보. 비어 있는 항목은 화면에 나오지 않습니다 (개인정보처리방침에는 '등록 예정'으로 표시).
+ * 대표 건축사에게 받은 값으로 채우세요.
+ */
+export const SITE = {
+  name: "양성화 자가진단",
+  /** 신고 기간 (특정건축물 정리에 관한 특별조치법) */
+  filingStart: "2026-12-17",
+  filingEnd: "2028-06-16",
+  operator: {
+    officeName: "" as string,           // 예: ○○건축사사무소
+    architectName: "" as string,        // 대표 건축사 성명
+    licenseNo: "" as string,            // 건축사 자격번호
+    bizRegNo: "" as string,             // 사업자등록번호
+    address: "" as string,
+    phone: "" as string,                // 예: 02-000-0000
+    hours: "" as string,                // 예: 평일 09:00~18:00
+    email: "" as string,
+    privacyOfficer: "" as string,       // 개인정보 보호책임자 (성명·직위)
+  },
+  /** 건축사 보수 안내 문구. 비우면 '상담 때 견적'으로 표시 */
+  architectFeeNote: "" as string,
+  /** 심의 부결 시 환불 원칙. 비우면 표시 안 함 */
+  refundNote: "" as string,
+};
+
+export const operatorReady = () => !!(SITE.operator.officeName && SITE.operator.architectName);
+
+/** 신고 마감까지 남은 날 (서울 기준, 마감일 당일 = 0) */
+export function daysLeft(now = new Date()): number {
+  const today = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(now));
+  const end = new Date(SITE.filingEnd);
+  return Math.max(0, Math.round((end.getTime() - today.getTime()) / 86_400_000));
+}
+export function filingOpen(now = new Date()): boolean {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(now);
+  return today >= SITE.filingStart && today <= SITE.filingEnd;
+}

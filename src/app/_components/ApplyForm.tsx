@@ -15,8 +15,14 @@ export interface ApplyPrefill {
 }
 
 /** 자가진단 결과 아래의 "건축사 상담 신청". 로그인 없이 접수 — 조회 토큰은 서버가 httpOnly 쿠키에 보관. */
+type Found = { candidate: { roadAddr: string; jibunAddr: string }; parcel: Record<string, string | null> };
+
 export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
   const [address, setAddress] = useState(prefill.address);
+  const [parcel, setParcel] = useState(prefill.parcel);
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [searching, setSearching] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
@@ -29,6 +35,14 @@ export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
   const phoneOk = /^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(phone.trim());
   const ready = address.trim().length >= 5 && name.trim() && phoneOk && cPrivacy && cThird;
 
+  async function search() {
+    if (q.trim().length < 2) return;
+    setSearching(true); setError("");
+    try { setFound(await api<Found[]>(`/api/address?q=${encodeURIComponent(q.trim())}`)); }
+    catch (err) { setError((err as Error).message); setFound(null); }
+    finally { setSearching(false); }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!ready) return;
@@ -36,7 +50,7 @@ export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
     try {
       const r = await api<{ caseNo: string | null; via: string }>("/api/cases", {
         body: {
-          ...(prefill.parcel ? { parcel: prefill.parcel } : {}),
+          ...(parcel ? { parcel } : {}),
           address: address.trim(),
           ...(prefill.buildingType ? { buildingType: prefill.buildingType } : {}),
           violationSummary: prefill.violationSummary.slice(0, 500),
@@ -81,9 +95,30 @@ export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
       <p className="sub">이 진단 결과를 그대로 건축사사무소에 보냅니다. 로그인은 필요 없습니다. 상담 신청은 무료이며, 수임·비용은 건축사와 계약할 때 정해집니다.</p>
       {error && <div className="note bad">{error}</div>}
       <form onSubmit={submit}>
+        {!prefill.parcel && (
+          <div className="f" style={{ marginBottom: 12 }}>
+            <span style={{ display: "block", fontSize: 13, fontWeight: 600, marginBottom: 4 }}>건물 주소 찾기</span>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="예: 연남로5길 24, 연남동 504-42"
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(); } }} />
+              <button type="button" className="btn ghost" disabled={searching || q.trim().length < 2} onClick={search}>{searching ? "찾는 중…" : "찾기"}</button>
+            </div>
+            {found && found.length === 0 && <small style={{ display: "block", color: "var(--faint)", marginTop: 4 }}>찾는 주소가 없습니다. 아래에 직접 적어 주세요.</small>}
+            {found && found.length > 0 && (
+              <div style={{ border: "1px solid var(--line)", borderRadius: 7, marginTop: 6, maxHeight: 220, overflow: "auto", background: "#fff" }}>
+                {found.slice(0, 10).map((f, i) => (
+                  <button type="button" key={i} className="opt plain" style={{ border: 0, borderBottom: "1px solid var(--line)", borderRadius: 0, minHeight: 0, padding: "10px 12px" }}
+                    onClick={() => { setAddress(`${f.candidate.roadAddr} (지번 ${f.candidate.jibunAddr})`.slice(0, 200)); setParcel(f.parcel); setFound(null); }}>
+                    <span style={{ fontSize: 15 }}>{f.candidate.roadAddr}<span className="d">지번 {f.candidate.jibunAddr}</span></span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <label className="f"><span>건물 주소</span>
-          <input type="text" value={address} maxLength={200} onChange={(e) => setAddress(e.target.value)} placeholder="도로명 또는 지번 주소" />
-          {!prefill.parcel && <small>주소 검색 없이 진단하셨습니다. 정확한 주소를 적어 주세요.</small>}
+          <input type="text" value={address} maxLength={200} onChange={(e) => { setAddress(e.target.value); if (!e.target.value.trim()) setParcel(prefill.parcel); }} placeholder="도로명 또는 지번 주소 (동·호수까지)" />
+          {!parcel && <small>위에서 찾아 고르면 건축사가 건축물대장을 바로 불러올 수 있습니다. 찾기 어려우면 직접 적어 주세요.</small>}
         </label>
         <div className="grid2">
           <label className="f"><span>소유자 성명</span>

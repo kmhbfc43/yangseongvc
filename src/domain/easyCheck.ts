@@ -1,0 +1,210 @@
+/**
+ * 1분 자가진단 (쉬운 모드).
+ * 소유자가 알 만한 질문(위반 종류, 건물 종류, 완공 시기, 대략 크기, 이행강제금 낸 횟수)만 받아
+ * 기존 엔진(checkEligibility, estimateCase)에 대표값을 넣어 판단하고, 금액은 '범위'로 돌려줍니다.
+ * 상세 계산기와 같은 규칙을 쓰므로 두 화면의 결론이 어긋나지 않습니다.
+ */
+import { checkEligibility, type BuildingType, type EligibilityInput } from "./eligibility";
+import { estimateCase, penaltyPerRound, stdValuePerSqm, type CaseEstimateInput, type ViolationItem } from "./fees";
+
+export type EasyViolation = "rooftop" | "balcony" | "piloti" | "split_units" | "ngs_housing" | "unknown";
+export type EasyBuilding = "villa" | "detached" | "multi_household" | "ngs_building" | "unknown";
+export type YNU = "yes" | "no" | "unknown";
+/** 건물 종류에 따라 뜻이 다름: villa=우리 세대 전용면적, detached·multi_household=건물 연면적 */
+export type EasySize = "s60" | "s85" | "s165" | "s330" | "s660" | "over" | "unknown";
+export type EasyArea = "a10" | "a20" | "a33" | "a66" | "a100" | "unknown";
+export type EasyPaid = "never" | "1" | "2" | "3" | "4" | "5plus" | "unknown";
+
+export interface EasyAnswers {
+  violations: EasyViolation[];
+  building: EasyBuilding;
+  completed: YNU;
+  size: EasySize;
+  /** 건물 연면적의 절반 이상을 집으로 쓰는지 (근생 건물·근생→주택일 때만 묻습니다) */
+  residentialHalf: YNU;
+  area: EasyArea;
+  paid: EasyPaid;
+}
+
+export const VIOLATION_LABEL: Record<EasyViolation, string> = {
+  rooftop: "옥상·옥탑에 방이나 창고를 지음",
+  balcony: "베란다·발코니를 넓히거나 막아 방으로 씀",
+  piloti: "1층 필로티(주차장)를 막아 방·창고로 씀",
+  split_units: "방을 나눠 세대(호수)를 늘림",
+  ngs_housing: "상가(근린생활시설)로 허가받은 곳에 사람이 삶",
+  unknown: "잘 모르겠음",
+};
+
+/** 위반 넓이 구간 [하한, 상한] ㎡ */
+export const AREA_RANGE: Record<Exclude<EasyArea, "unknown">, [number, number]> = {
+  a10: [3, 10], a20: [10, 20], a33: [20, 33], a66: [33, 66], a100: [66, 100],
+};
+
+/** 판단에 넣는 대표값 (구간 안쪽 값) */
+const SIZE_REP: Record<EasyBuilding, Partial<Record<EasySize, number>>> = {
+  villa: { s60: 55, s85: 80, over: 90 },
+  detached: { s165: 120, s330: 250, over: 400 },
+  multi_household: { s660: 400, over: 700 },
+  ngs_building: { s660: 400, over: 700 },
+  unknown: {},
+};
+
+export type EasyVerdict = "likely" | "check" | "unlikely";
+export interface EasyReason { tone: "ok" | "check" | "no"; text: string }
+export interface EasyRange { low: number; high: number }
+export interface EasyResult {
+  verdict: EasyVerdict;
+  reasons: EasyReason[];
+  /** 과태료 + 취득세 등 법정 비용 범위. 넓이를 모르면 null */
+  cost: { total: EasyRange; fine: EasyRange; tax: EasyRange } | null;
+  notes: string[];
+  documents: string[];
+  /** 상담 신청 때 건축사에게 넘길 엔진 입력 (중간값) */
+  engine: { eligibility: EligibilityInput; estimate: CaseEstimateInput | null };
+}
+
+const createsFloor = (v: EasyViolation) => v === "rooftop" || v === "balcony" || v === "piloti";
+const isNgs = (a: EasyAnswers) => a.building === "ngs_building" || a.violations.includes("ngs_housing");
+
+function engineBuildingType(b: EasyBuilding): BuildingType {
+  // 근생 건물은 주택 유형이 정해지지 않았으므로 면적 기준이 가장 넓은 다가구로 판단 (건축사가 확정)
+  return b === "villa" ? "multi_unit" : b === "detached" ? "detached" : "multi_household";
+}
+
+export function eligibilityFromEasy(a: EasyAnswers): EligibilityInput {
+  const type = engineBuildingType(a.building);
+  const rep = SIZE_REP[a.building]?.[a.size];
+  const total = type === "multi_unit" ? 300 : rep ?? 100;
+  const resiShare = isNgs(a) ? (a.residentialHalf === "no" ? 0.4 : 1) : 1;
+  return {
+    buildingType: type,
+    completedByCutoff: a.completed,
+    totalFloorArea: total,
+    residentialFloorArea: Math.round(total * resiShare),
+    ...(type === "multi_unit" && rep != null ? { unitExclusiveAreas: [{ unit: "우리 세대", area: rep }] } : {}),
+    ...(isNgs(a) ? { neighborhoodFacilityUsedAsHousing: true, usedAsHousingSinceCutoff: a.completed } : {}),
+    // 대지 권리·도로·제외 구역은 쉬운 모드에서 묻지 않음 → 결과 안내문으로 남김
+    landRight: "owned",
+  };
+}
+
+function items(a: EasyAnswers, area: number, smallTest: number | null, paidRounds: number): ViolationItem[] {
+  const penalized = paidRounds > 0;
+  const anyFloor = a.violations.some(createsFloor);
+  if (anyFloor)
+    return [{ id: "e1", label: "증축 부분", kind: "unpermitted", areaSqm: area, previouslyPenalized: penalized, createsFloorArea: true, smallTestArea: smallTest }];
+  // 방 쪼개기·용도변경만: 바닥면적 증가 없음, 건축법 제80조 제1항 제2호 (상한 10%로 계산)
+  return [{ id: "e1", label: "대수선·용도변경 부분", kind: "other", areaSqm: area, previouslyPenalized: penalized, createsFloorArea: false, smallTestArea: smallTest }];
+}
+
+function estimateFor(a: EasyAnswers, area: number, small: boolean, paidRounds: number, asOfDate: string | null) {
+  const base: Omit<CaseEstimateInput, "fine"> = {
+    asOfDate,
+    // 상세 계산기의 기본값과 같은 추정 (구조·용도·위치 지수 1, 잔가율 0.8)
+    stdValue: { mode: "estimated", structureIndex: 1, usageIndex: 1, locationIndex: 1, residualRate: 0.8 },
+    items: items(a, area, small ? 55 : null, paidRounds),
+    penalty: { isResidential: true, areaForSmallTest: small ? 55 : null, otherItemsQualifyForReduction: false },
+    tax: {},
+    parking: { unitIncreasingMajorRepair: a.violations.includes("split_units"), neighborhoodFacilityHousing: isNgs(a) },
+  };
+  // 이미 낸 이행강제금 = 낸 횟수 × 1회분 으로 가정 (같은 위반에 같은 금액이 부과됐다고 봄)
+  const perSqm = stdValuePerSqm(base.stdValue, asOfDate).perSqm;
+  const round = penaltyPerRound(perSqm, base.items, base.penalty).total;
+  const input: CaseEstimateInput = {
+    ...base,
+    fine: { priorPenaltyCount: paidRounds, priorPenaltyPaid: Math.round(round * Math.min(paidRounds, 5)) },
+  };
+  return { input, est: estimateCase(input) };
+}
+
+const PAID: Record<Exclude<EasyPaid, "unknown">, number> = { never: 0, "1": 1, "2": 2, "3": 3, "4": 4, "5plus": 5 };
+
+export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyResult {
+  const elig = eligibilityFromEasy(a);
+  const res = checkEligibility(elig);
+  const reasons: EasyReason[] = [];
+  const notes: string[] = [];
+  let verdict: EasyVerdict = res.verdict === "eligible" ? "likely" : res.verdict === "ineligible" ? "unlikely" : "check";
+  const code = (c: string) => res.findings.find((f) => f.code === c);
+
+  // 완공 시점
+  if (code("cutoff")?.verdict === "ineligible") reasons.push({ tone: "no", text: "2024년 이후에 짓거나 고친 부분은 이번 특별법 대상이 아닙니다." });
+  else if (a.completed === "unknown") reasons.push({ tone: "check", text: "2023년 12월 31일 이전에 지금 모습이었는지 확인이 필요합니다. 항공사진·로드뷰 촬영일로 확인할 수 있습니다." });
+  else reasons.push({ tone: "ok", text: "2023년 말 이전에 완공된 건물은 대상이 될 수 있습니다." });
+
+  // 건물 종류·크기
+  if (a.building === "unknown") {
+    verdict = verdict === "unlikely" ? verdict : "check";
+    reasons.push({ tone: "check", text: "건물 종류에 따라 면적 기준이 다릅니다. 건축물대장으로 확인해 드립니다." });
+  } else if (a.building === "villa") {
+    if (a.size === "over") reasons.push({ tone: "no", text: "다세대(빌라)는 위반 부분을 포함한 세대 전용면적이 85㎡ 이하여야 합니다. 넘는 세대는 대상이 아닙니다." });
+    else if (a.size === "unknown") { reasons.push({ tone: "check", text: "다세대(빌라)는 세대 전용면적 85㎡(약 25평) 이하가 대상입니다. 면적 확인이 필요합니다." }); if (verdict === "likely") verdict = "check"; }
+    else reasons.push({ tone: "ok", text: "세대 전용면적 85㎡ 이하 다세대주택은 대상입니다." });
+  } else if (a.building === "detached") {
+    if (a.size === "over") reasons.push({ tone: "no", text: "단독주택은 연면적 165㎡(조례로 최대 330㎡) 이하가 대상입니다." });
+    else if (a.size === "s330") reasons.push({ tone: "check", text: "165㎡를 넘는 단독주택은 지자체 조례가 기준을 넓혔는지(최대 330㎡) 확인이 필요합니다." });
+    else if (a.size === "unknown") { reasons.push({ tone: "check", text: "단독주택은 연면적 165㎡(약 50평) 이하가 기본 기준입니다. 면적 확인이 필요합니다." }); if (verdict === "likely") verdict = "check"; }
+    else reasons.push({ tone: "ok", text: "연면적 165㎡ 이하 단독주택은 대상입니다." });
+  } else {
+    if (a.size === "over") reasons.push({ tone: "no", text: "다가구·근생 건물은 연면적 660㎡(약 200평) 이하가 대상입니다." });
+    else if (a.size === "unknown") { reasons.push({ tone: "check", text: "다가구주택은 연면적 660㎡(약 200평) 이하가 대상입니다. 면적 확인이 필요합니다." }); if (verdict === "likely") verdict = "check"; }
+    else reasons.push({ tone: "ok", text: "연면적 660㎡ 이하 다가구주택은 대상입니다." });
+  }
+
+  // 근생 → 주택
+  if (isNgs(a)) {
+    if (a.residentialHalf === "no") reasons.push({ tone: "no", text: "건물 연면적의 절반 이상을 집으로 써야 대상입니다." });
+    else if (a.residentialHalf === "unknown") { reasons.push({ tone: "check", text: "건물의 절반 이상을 집으로 쓰는지 확인이 필요합니다." }); if (verdict === "likely") verdict = "check"; }
+    else reasons.push({ tone: "ok", text: "상가로 허가받았어도 2023년 이전부터 집으로 썼다면 대상이 될 수 있습니다." });
+    notes.push("상가를 집으로 쓰는 경우 피난·방화·소방 기준을 맞춰야 하고, 주차장 설치(또는 설치비 납부) 대상이 될 수 있습니다.");
+  }
+  if (a.violations.includes("split_units") && !isNgs(a))
+    notes.push("방을 나눠 세대를 늘린 경우 주차장 설치(또는 설치비 납부) 대상이 될 수 있습니다. 지자체 조례로 완화되기도 합니다.");
+  if (a.violations.length === 0 || (a.violations.length === 1 && a.violations[0] === "unknown")) {
+    reasons.push({ tone: "check", text: "어떤 부분이 위반인지는 건축물대장과 현장을 보고 건축사가 확인합니다." });
+    if (verdict === "likely") verdict = "check";
+  }
+
+  notes.push("개발제한구역·정비구역 같은 제외 구역, 대지 권리, 건물 앞 도로는 상담 때 건축사가 확인합니다.");
+  if (a.paid === "unknown") notes.push("이미 낸 이행강제금은 과태료에서 빠집니다. 고지서나 납부 영수증을 찾아 두세요.");
+  if (a.paid === "5plus") notes.push("이행강제금을 5번 이상 냈다면 과태료가 없을 수 있습니다 (이미 낸 금액이 차감됨).");
+
+  // 금액 범위
+  let cost: EasyResult["cost"] = null;
+  let estimateMid: CaseEstimateInput | null = null;
+  if (a.area !== "unknown" && a.violations.length > 0 && !(a.violations.length === 1 && a.violations[0] === "unknown")) {
+    const [lo, hi] = AREA_RANGE[a.area];
+    const smallKnown = a.building === "villa" && a.size === "s60";
+    const smallPossible = a.building === "villa" && (a.size === "s60" || a.size === "unknown");
+    const paidLo = a.paid === "unknown" ? 5 : PAID[a.paid];
+    const paidHi = a.paid === "unknown" ? 0 : PAID[a.paid];
+    const low = estimateFor(a, lo, smallPossible, paidLo, asOfDate).est;
+    const high = estimateFor(a, hi, smallKnown, paidHi, asOfDate).est;
+    const mid = estimateFor(a, Math.round((lo + hi) / 2), smallKnown, a.paid === "unknown" ? 0 : PAID[a.paid], asOfDate);
+    estimateMid = mid.input;
+    cost = {
+      total: { low: low.fine.total + low.tax.total, high: high.fine.total + high.tax.total },
+      fine: { low: low.fine.total, high: high.fine.total },
+      tax: { low: low.tax.total, high: high.tax.total },
+    };
+    if (smallKnown) notes.push("60㎡ 이하 세대라서 이행강제금을 최대 감경(절반)으로 계산했습니다. 지자체 조례에 따라 덜 줄어 금액이 높아질 수 있습니다.");
+    else if (smallPossible) notes.push("세대 넓이가 60㎡ 이하라면 지자체 조례에 따라 이행강제금이 최대 절반까지 줄어듭니다. 범위의 낮은 쪽이 그 경우입니다.");
+  }
+
+  const documents = [
+    "건축물대장 (정부24에서 무료로 볼 수 있습니다)",
+    "2023년 말 이전에 지금 모습이었다는 자료: 항공사진·로드뷰 캡처, 공사 계약서·영수증 등",
+    "위반 부분 사진 (안팎 모두)",
+    "대지 소유 또는 사용 권리 서류: 등기부등본, 토지 사용 승낙서 등",
+    ...(a.paid !== "never" ? ["이행강제금 고지서·납부 영수증"] : []),
+    ...(isNgs(a) ? ["2023년 이전부터 집으로 썼다는 자료: 전입 기록, 임대차 계약서, 공과금 고지서"] : []),
+  ];
+
+  return { verdict, reasons, cost, notes, documents, engine: { eligibility: elig, estimate: estimateMid } };
+}
+
+export function areaLabel(a: EasyArea): string {
+  if (a === "unknown") return "모름";
+  const [lo, hi] = AREA_RANGE[a];
+  return `${lo}~${hi}㎡`;
+}
