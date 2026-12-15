@@ -16,3 +16,12 @@ describe("fail() for public-data sources", () => {
     expect(fail(new SourceError("network", "juso", "ECONNRESET")).status).toBe(502);
   });
 });
+
+describe("database permission refusals", () => {
+  it("map to 403 forbidden instead of a server error", async () => {
+    const { fail } = await import("@/server/http");
+    const res = fail(new Error("permission denied for table cases"));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ ok: false, error: "forbidden" });
+  });
+});

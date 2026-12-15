@@ -31,6 +31,8 @@ const DB_ERRORS: Record<string, [number, string]> = {
   linking_disabled: [403, "비로그인 접수 사건의 계정 연결 기능이 꺼져 있습니다."],
   setting_unknown: [400, "알 수 없는 설정입니다."],
   office_status_change_forbidden: [403, "사무소 승인 상태는 관리자만 바꿀 수 있습니다."],
+  // Postgres refusal for a role with no table access (e.g. a signed-out visitor opening a case)
+  "permission denied": [403, "권한이 없습니다. 로그인 상태를 확인해 주세요."],
 };
 
 /** Public-data source failures → status + Korean message. Raw detail goes to the server log only. */
@@ -63,7 +65,7 @@ export function fail(e: unknown) {
   const code = Object.keys(DB_ERRORS).find((k) => msg.includes(k));
   if (code) {
     const [status, message] = DB_ERRORS[code]!;
-    return NextResponse.json({ ok: false, error: code, message }, { status });
+    return NextResponse.json({ ok: false, error: code === "permission denied" ? "forbidden" : code, message }, { status });
   }
   console.error(e);
   return NextResponse.json({ ok: false, error: "server_error", message: "처리 중 오류가 발생했습니다." }, { status: 500 });
