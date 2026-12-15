@@ -127,7 +127,7 @@ export const SurveySchema = z.object({
   eligibility: EligibilitySchema,
   estimate: EstimateSchema.optional(),
   /** free-form survey details kept on the case (현장조사서 항목 등) */
-  building: z.record(z.string(), z.unknown()).optional(),
+  building: z.record(z.string(), z.unknown()).refine((b) => JSON.stringify(b).length <= 100_000, "building too large").optional(),
 });
 
 export const StageSchema = z.object({
@@ -145,7 +145,11 @@ export const ContractSchema = z.object({
 export const SignSchema = z.object({ feeSeen: won });
 export const ClaimSchema = z.object({ officeId: z.string().uuid() });
 
+/** The calculator's raw form (selfCheckForm.ts) — kept only to reopen the form; capped at 60 KB */
+const RawForm = z.record(z.string(), z.unknown()).refine((f) => JSON.stringify(f).length <= 60_000, "form too large");
+
 export const SelfCheckSchema = z.object({
   eligibility: EligibilitySchema.optional(),
   estimate: EstimateSchema.optional(),
+  form: RawForm.optional(),
 });

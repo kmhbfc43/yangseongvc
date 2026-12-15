@@ -28,7 +28,8 @@ const SETTING_LABEL: Record<string, string> = {
 const TYPE: Record<string, string> = { multi_unit: "다세대", multi_household: "다가구", detached: "단독" };
 const VERDICT: Record<string, string> = { eligible: "대상", ineligible: "비대상", needs_review: "확인 필요" };
 // claimed / contracted happen only through claim and contract signing
-const ADMIN_TARGETS = (s: Stage) => nextStages(s, "admin").filter((t) => t !== "claimed" && t !== "contracted");
+// claimed → submitted goes through the office's release, not a stage change
+const ADMIN_TARGETS = (s: Stage) => nextStages(s, "admin").filter((t) => t !== "claimed" && t !== "contracted" && !(s === "claimed" && t === "submitted"));
 
 export default function AdminHome() {
   const [data, setData] = useState<Data | null>(null);
@@ -84,7 +85,7 @@ export default function AdminHome() {
                 const targets = ADMIN_TARGETS(c.stage);
                 return (
                   <tr key={c.id}>
-                    <td style={{ whiteSpace: "nowrap" }}><strong>{c.case_no}</strong><div className="small muted">{fmtDateTime(c.created_at)}</div>{c.submitted_anonymously && <span className="pill" style={{ marginLeft: 0 }}>비로그인</span>}</td>
+                    <td style={{ whiteSpace: "nowrap" }}><Link href={`/office/cases/${c.id}`}><strong>{c.case_no}</strong></Link><div className="small muted">{fmtDateTime(c.created_at)}</div>{c.submitted_anonymously && <span className="pill" style={{ marginLeft: 0 }}>비로그인</span>}</td>
                     <td><StagePill stage={c.stage} />{c.locked && <span className="pill bad">잠금</span>}</td>
                     <td style={{ minWidth: 220 }}>
                       {c.address}

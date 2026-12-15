@@ -1,0 +1,236 @@
+"use client";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { nextStages, STAGE_LABEL, type Stage } from "@/domain/workflow";
+import type { Me } from "@/server/me";
+import { api, fmtDateTime, won } from "../../../_components/api";
+import SelfCheck from "../../../_components/SelfCheck";
+import { formFromInputs, parseForm, type FormState } from "../../../_components/selfCheckForm";
+import { StageBar, StagePill } from "../../../_components/StageBar";
+import CaseFiles, { type CaseFile } from "./CaseFiles";
+
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+interface Detail {
+  case: Json & { id: string; case_no: string; stage: Stage; address: string; locked: boolean; filed_at: string | null; office_id: string | null; intake: Json; building: Json; eligibility: Json | null; estimate_inputs: Json | null; estimate: Json | null };
+  contact: { owner_name: string; owner_phone: string; owner_address: string | null } | null;
+  contract: { fee_krw: number; scope: string; terms_version: string; architect_signed_at: string | null; citizen_signed_at: string | null } | null;
+  files: CaseFile[];
+  log: { at: string; action: string; detail: Json }[];
+}
+
+const TERMS_VERSION = "2026-12-v1";
+const DEFAULT_SCOPE = [
+  "1. 현장조사 및 위반 부분 실측",
+  "2. 현황도면(배치도·평면도·단면도) 작성",
+  "3. 특정건축물 신고서 작성 및 관할 시·군·구 신고 대행",
+  "4. 건축위원회 심의 대응 및 보완 요청 처리",
+  "※ 과태료·취득세 등 공과금과 부설주차장 설치비는 용역비에 포함되지 않습니다.",
+].join("\n");
+const ACTION_LABEL: Record<string, string> = {
+  case_submitted: "상담 접수", case_claimed: "건축사 수임", case_released: "수임 반환", contract_proposed: "계약 제안",
+  contract_signed: "계약 서명", stage_changed: "단계 변경", survey_saved: "현장조사 저장", registry_pulled: "대장 조회",
+  case_locked: "잠금", case_unlocked: "잠금 해제",
+};
+const VERDICT: Record<string, string> = { eligible: "신고 대상", ineligible: "대상 아님", needs_review: "확인 필요" };
+// claimed → contracted/submitted have dedicated flows (contract signing, release)
+const allowedTargets = (stage: Stage, role: "architect" | "admin") =>
+  nextStages(stage, role).filter((t) => t !== "claimed" && t !== "contracted" && !(stage === "claimed" && t === "submitted") && !(role === "architect" && t === "withdrawn"));
+
+function initialForm(c: Detail["case"]): { form: FormState | null; from: string } {
+  const fromBuilding = parseForm(c.building?.form);
+  if (fromBuilding) return { form: fromBuilding, from: "저장된 현장조사" };
+  if (c.eligibility?.input) return { form: formFromInputs(c.eligibility.input, c.estimate_inputs), from: "저장된 현장조사" };
+  const sc = c.intake?.selfCheck?.input;
+  const fromCitizen = parseForm(sc?.form);
+  if (fromCitizen) return { form: fromCitizen, from: "민원인 자가진단" };
+  if (sc?.eligibility || sc?.estimate) return { form: formFromInputs(sc.eligibility, sc.estimate), from: "민원인 자가진단" };
+  return { form: null, from: "" };
+}
+
+function ContractBox({ d, canEdit, onDone }: { d: Detail; canEdit: boolean; onDone: () => void }) {
+  const k = d.contract;
+  const [editing, setEditing] = useState(!k);
+  const [fee, setFee] = useState(k ? String(k.fee_krw) : "");
+  const [vat, setVat] = useState<"incl" | "excl">("incl");
+  const [scope, setScope] = useState(k?.scope ?? DEFAULT_SCOPE);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const feeNum = Math.round(Number(fee.replace(/[,\s원]/g, "")));
+  const ok = Number.isFinite(feeNum) && feeNum > 0 && scope.trim().length >= 5;
+
+  async function propose() {
+    const vatLine = vat === "incl" ? "※ 용역비는 부가가치세 포함 금액입니다." : "※ 용역비는 부가가치세 별도입니다.";
+    const fullScope = /부가가치세/.test(scope) ? scope.trim() : `${scope.trim()}\n${vatLine}`;
+    if (k?.citizen_signed_at === null && k && !window.confirm("조건을 바꾸면 민원인이 다시 확인 후 서명해야 합니다. 계속할까요?")) return;
+    setBusy(true); setError("");
+    try {
+      await api(`/api/cases/${d.case.id}/contract`, { body: { feeKrw: feeNum, scope: fullScope.slice(0, 2000), termsVersion: TERMS_VERSION } });
+      setEditing(false); onDone();
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+
+  return (
+    <section className="card">
+      <h2>용역계약</h2>
+      {k && !editing && (
+        <>
+          <dl className="kv">
+            <dt>용역비</dt><dd><strong>{won(k.fee_krw)}</strong></dd>
+            <dt>건축사 서명</dt><dd>{k.architect_signed_at ? fmtDateTime(k.architect_signed_at) : "-"}</dd>
+            <dt>민원인 서명</dt><dd>{k.citizen_signed_at ? fmtDateTime(k.citizen_signed_at) : <span className="pill warn" style={{ marginLeft: 0 }}>서명 대기</span>}</dd>
+          </dl>
+          <div className="note info" style={{ whiteSpace: "pre-wrap" }}>{k.scope}</div>
+          {!k.citizen_signed_at && <p className="small muted">민원인은 「내 접수」 화면에서 이 내용을 보고 서명합니다. 서명하면 단계가 「용역계약 체결」로 바뀝니다. 전화로 안내해 주세요.</p>}
+          {canEdit && !k.citizen_signed_at && <button className="btn small ghost" onClick={() => setEditing(true)}>조건 수정</button>}
+        </>
+      )}
+      {!k && !canEdit && <p className="muted" style={{ margin: 0 }}>아직 계약이 제안되지 않았습니다.</p>}
+      {canEdit && editing && (
+        <>
+          <p className="sub">제안하면 건축사 서명으로 기록되고, 민원인 화면에 서명 요청이 표시됩니다.</p>
+          {error && <div className="note bad">{error}</div>}
+          <div className="grid2">
+            <label className="f"><span>용역비 (원)</span>
+              <input type="text" inputMode="numeric" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="예: 2,200,000" />
+              {ok && <small>{won(feeNum)}</small>}
+            </label>
+            <label className="f"><span>부가가치세</span>
+              <select value={vat} onChange={(e) => setVat(e.target.value as "incl" | "excl")}><option value="incl">포함</option><option value="excl">별도</option></select>
+            </label>
+          </div>
+          <label className="f"><span>업무 범위·조건</span><textarea value={scope} maxLength={1900} rows={7} onChange={(e) => setScope(e.target.value)} /></label>
+          <div className="actions" style={{ justifyContent: "flex-end" }}>
+            {k && <button className="btn ghost" onClick={() => setEditing(false)}>취소</button>}
+            <button className="btn" disabled={busy || !ok} onClick={propose}>{busy ? "제안 중…" : "서명하고 계약 제안"}</button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+export default function CaseWorkspace({ id }: { id: string }) {
+  const [me, setMe] = useState<Me | null>(null);
+  const [d, setD] = useState<Detail | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [showSurvey, setShowSurvey] = useState(false);
+  const [surveyKey, setSurveyKey] = useState(0);
+
+  const load = useCallback(async () => {
+    try {
+      const [m, detail] = await Promise.all([api<Me>("/api/me"), api<Detail>(`/api/cases/${id}`)]);
+      setMe(m); setD(detail); setError("");
+    } catch (e) { setError((e as Error).message); }
+  }, [id]);
+  useEffect(() => { load(); }, [load]);
+
+  if (error && !d) return <div className="note bad">{error} <Link href="/office">목록으로</Link></div>;
+  if (!d || !me) return <p className="muted">불러오는 중…</p>;
+  if (!me.user) return <section className="card"><Link className="btn" href={`/login?next=/office/cases/${id}`}>로그인</Link></section>;
+
+  const c = d.case;
+  const isAdmin = me.role === "admin";
+  const isMine = !!c.office_id && me.offices.some((o) => o.id === c.office_id);
+  const role: "architect" | "admin" | null = isMine ? "architect" : isAdmin ? "admin" : null;
+  const targets = role && (!c.locked || isAdmin) ? allowedTargets(c.stage, role) : [];
+  const surveyOpen = isMine && !c.locked && ["claimed", "contracted", "surveying", "filed", "under_review", "fine_issued"].includes(c.stage);
+  const init = initialForm(c);
+  const sc = c.intake?.selfCheck?.result;
+  const est = c.estimate as { total: number; fine: { total: number }; tax: { total: number }; stdValue: { perSqm: number; estimated: boolean } } | null;
+  const elig = c.eligibility?.result as { verdict: string } | undefined;
+
+  async function changeStage(to: Stage) {
+    let filedAt: string | undefined;
+    if (to === "filed") {
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+      const v = window.prompt("구청 신고 접수일 (YYYY-MM-DD, 신고기간 2026-12-17 ~ 2028-06-16)", today < "2026-12-17" ? "2026-12-17" : today);
+      if (!v) return;
+      filedAt = v.trim();
+    } else if (!window.confirm(`${STAGE_LABEL[c.stage]} → ${STAGE_LABEL[to]}(으)로 바꿉니다. 민원인 화면에도 바로 표시됩니다.`)) return;
+    setBusy(true); setError("");
+    try { await api(`/api/cases/${id}/stage`, { body: { to, ...(filedAt ? { filedAt } : {}) } }); await load(); }
+    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+
+  async function release() {
+    if (!window.confirm("수임을 반환하면 이 사건은 다시 대기열로 돌아가 다른 사무소가 수임할 수 있습니다.")) return;
+    setBusy(true);
+    try { await api(`/api/cases/${id}/release`, { body: {} }); window.location.href = "/office"; }
+    catch (e) { setError((e as Error).message); setBusy(false); }
+  }
+
+  return (
+    <>
+      <p className="small"><Link href={isAdmin && !isMine ? "/admin" : "/office"}>← 목록</Link></p>
+      {error && <div className="note bad">{error}</div>}
+
+      <section className="card">
+        <div className="case" style={{ border: 0, padding: 0, margin: 0 }}>
+          <div className="top"><h2 style={{ margin: 0 }}>{c.case_no}</h2><span><StagePill stage={c.stage} />{c.locked && <span className="pill bad">잠금</span>}</span></div>
+          <div className="addr">{c.address}</div>
+          <StageBar stage={c.stage} />
+        </div>
+        <dl className="kv" style={{ marginTop: 10 }}>
+          <dt>소유자</dt><dd>{d.contact ? <>{d.contact.owner_name} · <a href={`tel:${d.contact.owner_phone}`}>{d.contact.owner_phone}</a></> : "-"}</dd>
+          {c.intake?.note && <><dt>민원인 메모</dt><dd style={{ whiteSpace: "pre-wrap" }}>{c.intake.note}</dd></>}
+          {c.violation_summary && <><dt>위반 내용</dt><dd>{c.violation_summary}</dd></>}
+          {sc && <><dt>민원인 자가진단</dt><dd>{sc.estimate ? won(sc.estimate.total) : "-"}{sc.eligibility ? ` · ${VERDICT[sc.eligibility.verdict] ?? ""}` : ""}</dd></>}
+          {est && <><dt>현장조사 기준</dt><dd><strong>{won(est.total)}</strong> (과태료 {won(est.fine.total)} · 세금 {won(est.tax.total)}){elig ? ` · ${VERDICT[elig.verdict] ?? ""}` : ""}{est.stdValue.estimated && <span className="pill warn">시가표준액 추정</span>}</dd></>}
+          {c.filed_at && <><dt>구청 신고일</dt><dd>{c.filed_at}</dd></>}
+        </dl>
+        {(targets.length > 0 || (isMine && c.stage === "claimed")) && (
+          <div className="actions" style={{ justifyContent: "flex-start", marginTop: 12 }}>
+            {targets.map((t) => (
+              <button key={t} className={`btn small ${t === "rejected" || t === "withdrawn" ? "danger" : ""}`} disabled={busy} onClick={() => changeStage(t)}>
+                {t === "rejected" ? "반려 처리" : t === "withdrawn" ? "철회 처리" : `${STAGE_LABEL[t]}(으)로`}
+              </button>
+            ))}
+            {isMine && c.stage === "claimed" && <button className="btn small ghost" disabled={busy} onClick={release}>수임 반환</button>}
+          </div>
+        )}
+        {c.stage === "claimed" && <p className="small muted" style={{ marginBottom: 0 }}>「용역계약 체결」은 아래에서 계약을 제안하고 민원인이 서명하면 자동으로 넘어갑니다.</p>}
+      </section>
+
+      {(c.stage === "claimed" || d.contract) && <ContractBox d={d} canEdit={isMine && c.stage === "claimed" && !c.locked} onDone={load} />}
+
+      <section className="card">
+        <h2>현장조사·부담금</h2>
+        {surveyOpen ? (
+          showSurvey ? (
+            <p className="sub" style={{ margin: 0 }}>{init.from ? `${init.from} 내용으로 채웠습니다. ` : ""}고친 뒤 「저장하고 계산」을 누르면 서버가 다시 계산해 저장합니다.{" "}
+              <button className="btn link" onClick={() => setShowSurvey(false)}>닫기</button></p>
+          ) : (
+            <>
+              <p className="sub">{est ? "저장된 현장조사가 있습니다." : init.from ? `${init.from} 내용을 바탕으로 시작합니다.` : "건축물대장을 불러오거나 직접 입력하세요."}</p>
+              <button className="btn" onClick={() => { setSurveyKey((k) => k + 1); setShowSurvey(true); }}>{est ? "현장조사 고치기" : "현장조사 입력"}</button>
+            </>
+          )
+        ) : (
+          <p className="sub" style={{ margin: 0 }}>{c.locked ? "잠긴 사건입니다." : isMine ? "이 단계에서는 현장조사를 고칠 수 없습니다." : "담당 사무소만 입력할 수 있습니다."}</p>
+        )}
+      </section>
+      {surveyOpen && showSurvey && (
+        <SelfCheck key={surveyKey} survey={{ caseId: c.id, address: c.address, initial: init.form, onSaved: load }} />
+      )}
+
+      <CaseFiles caseId={c.id} files={d.files} myUserId={me.user.id} locked={c.locked} onChanged={load} />
+
+      <section className="card">
+        <h2>기록</h2>
+        <table className="t"><tbody>
+          {d.log.map((l, i) => (
+            <tr key={i}>
+              <td style={{ width: 170 }} className="small muted">{fmtDateTime(l.at)}</td>
+              <td>{ACTION_LABEL[l.action] ?? l.action}
+                {l.detail?.to && <span className="muted small"> → {STAGE_LABEL[l.detail.to as Stage] ?? l.detail.to}</span>}
+                {l.detail?.fee_krw != null && <span className="muted small"> · {won(l.detail.fee_krw)}</span>}
+              </td>
+            </tr>
+          ))}
+          {d.log.length === 0 && <tr><td className="muted">기록이 없습니다.</td></tr>}
+        </tbody></table>
+      </section>
+    </>
+  );
+}

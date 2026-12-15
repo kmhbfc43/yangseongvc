@@ -76,7 +76,7 @@ function OfficeCase({ c }: { c: MyCase }) {
   const sc = d?.case.intake.selfCheck?.result;
   return (
     <div className="case">
-      <div className="top"><span className="no">{c.case_no}</span><StagePill stage={c.stage} /></div>
+      <div className="top"><Link className="no" href={`/office/cases/${c.id}`}>{c.case_no}</Link><StagePill stage={c.stage} /></div>
       <div className="addr">{c.address}</div>
       <p className="small muted" style={{ margin: 0 }}>
         {c.building_type ? TYPE[c.building_type] : "유형 미입력"}{c.est_violation_area != null ? ` · 위반 약 ${c.est_violation_area}㎡` : ""} · 접수 {fmtDateTime(c.created_at)}
@@ -90,6 +90,7 @@ function OfficeCase({ c }: { c: MyCase }) {
       )}
       {error && <div className="note bad">{error}</div>}
       <div className="actions" style={{ justifyContent: "flex-start" }}>
+        <Link className="btn small" href={`/office/cases/${c.id}`}>열기 (계약·현장조사·단계)</Link>
         {!d && <button className="btn small ghost" onClick={() => api<Detail>(`/api/cases/${c.id}`).then(setD).catch((e) => setError((e as Error).message))}>연락처·자가진단 보기</button>}
         {c.stage === "claimed" && (
           <button className="btn small danger" disabled={busy} onClick={async () => {
@@ -188,7 +189,6 @@ export default function OfficeHome() {
           <h2>수임한 사건 ({cases.length})</h2>
           {cases.length === 0 && <p className="muted" style={{ margin: 0 }}>아직 수임한 사건이 없습니다.</p>}
           {cases.map((c) => <OfficeCase key={c.id} c={c} />)}
-          <p className="small muted" style={{ marginBottom: 0 }}>용역계약·현장조사·단계 변경 화면은 다음 업데이트에서 열립니다. 그 전까지 진행 단계 변경은 관리자에게 요청해 주세요.</p>
         </section>
       )}
     </>

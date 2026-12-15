@@ -56,6 +56,8 @@ export interface CitizenCase {
   officeName: string | null; officePhone: string | null;
   contractFee: number | null; contractScope: string | null; architectSigned: boolean; citizenSigned: boolean;
   filedAt: string | null; locked: boolean; createdAt: string; via: "cookie" | "account";
+  /** 건축사 현장조사 기준 예상 부담금 (저장된 경우) */
+  estimateTotal: number | null;
 }
 
 /** 쿠키로 접수한 사건 + 로그인 계정의 사건 */
@@ -65,13 +67,14 @@ export async function listCitizenCases(sb: Supabase) {
     case_id: string; case_no: string; stage: string; address: string; building_type: string | null;
     office_name: string | null; office_phone: string | null; contract_fee: number | null; contract_scope: string | null;
     architect_signed: boolean; citizen_signed: boolean; filed_at: string | null; locked: boolean; created_at: string;
+    estimate: { total?: number } | null;
   };
   const cookieRows = tokens.length ? (unwrap(await sb.rpc("get_cases_by_tokens", { p_tokens: tokens })) as CookieRow[]) : [];
   const viaCookie: CitizenCase[] = cookieRows.map((r) => ({
     id: r.case_id, caseNo: r.case_no, stage: r.stage, address: r.address, buildingType: r.building_type,
     officeName: r.office_name, officePhone: r.office_phone, contractFee: r.contract_fee, contractScope: r.contract_scope,
     architectSigned: r.architect_signed, citizenSigned: r.citizen_signed, filedAt: r.filed_at, locked: r.locked,
-    createdAt: r.created_at, via: "cookie",
+    createdAt: r.created_at, via: "cookie", estimateTotal: typeof r.estimate?.total === "number" ? r.estimate.total : null,
   }));
 
   const user = (await sb.auth.getUser()).data.user;
@@ -79,12 +82,12 @@ export async function listCitizenCases(sb: Supabase) {
   if (user) {
     type AccRow = {
       id: string; case_no: string; stage: string; address: string; building_type: string | null; filed_at: string | null;
-      locked: boolean; created_at: string; offices: { name: string; phone: string | null } | null;
+      locked: boolean; created_at: string; estimate: { total?: number } | null; offices: { name: string; phone: string | null } | null;
       contracts: { fee_krw: number; scope: string; architect_signed_at: string | null; citizen_signed_at: string | null } | null;
     };
     const rows = unwrap(
       await sb.from("cases")
-        .select("id, case_no, stage, address, building_type, filed_at, locked, created_at, offices(name, phone), contracts(fee_krw, scope, architect_signed_at, citizen_signed_at)")
+        .select("id, case_no, stage, address, building_type, filed_at, locked, created_at, estimate, offices(name, phone), contracts(fee_krw, scope, architect_signed_at, citizen_signed_at)")
         .eq("applicant_id", user.id)
         .order("created_at", { ascending: false }),
     ) as unknown as AccRow[];
@@ -95,6 +98,7 @@ export async function listCitizenCases(sb: Supabase) {
       contractFee: r.contracts?.fee_krw ?? null, contractScope: r.contracts?.scope ?? null,
       architectSigned: !!r.contracts?.architect_signed_at, citizenSigned: !!r.contracts?.citizen_signed_at,
       filedAt: r.filed_at, locked: r.locked, createdAt: r.created_at, via: "account",
+      estimateTotal: typeof r.estimate?.total === "number" ? r.estimate.total : null,
     }));
   }
   const settings = unwrap(await sb.rpc("public_settings")) as { link_anonymous_cases_on_login: boolean };

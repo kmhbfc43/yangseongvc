@@ -11,7 +11,7 @@ export interface ApplyPrefill {
   estViolationArea: number;
   completedByCutoff: "yes" | "no" | "unknown";
   /** raw inputs the citizen used for the self-check (server recomputes) */
-  selfCheck: { eligibility?: unknown; estimate?: unknown } | null;
+  selfCheck: { eligibility?: unknown; estimate?: unknown; form?: unknown } | null;
 }
 
 /** 자가진단 결과 아래의 "건축사 상담 신청". 로그인 없이 접수 — 조회 토큰은 서버가 httpOnly 쿠키에 보관. */

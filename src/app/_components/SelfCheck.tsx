@@ -1,9 +1,10 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Prefill, SourceStatus } from "@/domain/registry";
 import type { BuildingType, EligibilityResult, ExclusionZone } from "@/domain/eligibility";
 import type { CaseEstimate, Line } from "@/domain/fees";
 import ApplyForm from "./ApplyForm";
+import { newViolation, type FormState, type Kind, type Unit, type Violation, type YNU, type ZoneRow } from "./selfCheckForm";
 
 /* ───────────────────────── types & labels ───────────────────────── */
 
@@ -11,22 +12,6 @@ type Candidate = { roadAddr: string; jibunAddr: string; zipNo: string | null; bu
 type Parcel = Record<string, string | null> & { pnu: string };
 type Row = { candidate: Candidate; parcel: Parcel };
 type Lookup = { prefill: Prefill; sources: Record<string, SourceStatus> };
-type YNU = "yes" | "no" | "unknown";
-type Kind = "unpermitted" | "bcr_excess" | "far_excess" | "unreported" | "other";
-
-interface Violation {
-  id: string;
-  label: string;
-  kind: Kind;
-  area: string;
-  residential: boolean;
-  createsFloorArea: boolean;
-  previouslyPenalized: boolean;
-  unit: string;
-}
-interface Unit { unit: string; legal: string }
-interface ZoneRow { zone: ExclusionZone; note: string; exceptionApplies: boolean }
-
 const TYPE_LABEL: Record<BuildingType, string> = {
   multi_unit: "다세대주택",
   multi_household: "다가구주택",
@@ -70,10 +55,6 @@ const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const n = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
 const fmtArea = (x: number | null | undefined) => (x == null ? "-" : `${x.toLocaleString("ko-KR")}㎡`);
 const fmtDate = (s: string | null) => (s && /^\d{8}$/.test(s) ? `${s.slice(0, 4)}.${s.slice(4, 6)}.${s.slice(6)}` : s ?? "-");
-let seq = 0;
-const newViolation = (residential = true): Violation => ({
-  id: `v${++seq}`, label: "", kind: "unpermitted", area: "", residential, createsFloorArea: true, previouslyPenalized: false, unit: "",
-});
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -125,8 +106,19 @@ function Lines({ lines }: { lines: Line[] }) {
 
 /* ───────────────────────── main ───────────────────────── */
 
-export default function SelfCheck() {
-  const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
+/**
+ * citizen: 자가진단 → 결과 → 상담 신청 (default)
+ * survey:  건축사 현장조사 입력. Opens on the form, saves to the case, server recomputes.
+ */
+export interface SurveyMode {
+  caseId: string;
+  address: string;
+  initial: FormState | null;
+  onSaved?: () => void;
+}
+
+export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
+  const [step, setStep] = useState<0 | 1 | 2 | 3>(survey ? 2 : 0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -150,7 +142,7 @@ export default function SelfCheck() {
   const [nfSince, setNfSince] = useState<YNU>("unknown");
   const [detachedMax, setDetachedMax] = useState("");
   const [road, setRoad] = useState("");
-  const [landRight, setLandRight] = useState<"owned" | "consent" | "public_land_ok" | "none" | "unknown">("owned");
+  const [landRight, setLandRight] = useState<FormState["landRight"]>("owned");
   const [unpaid, setUnpaid] = useState<YNU>("no");
   const [unpaidAmount, setUnpaidAmount] = useState("");
   const [priorCount, setPriorCount] = useState("0");
@@ -171,7 +163,42 @@ export default function SelfCheck() {
 
   // step 3 — result
   const [result, setResult] = useState<{ eligibility: EligibilityResult | null; estimate: CaseEstimate | null } | null>(null);
-  const [lastInputs, setLastInputs] = useState<{ eligibility: unknown; estimate: unknown } | null>(null);
+  const [lastInputs, setLastInputs] = useState<{ eligibility: unknown; estimate: unknown; form: FormState } | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+
+  /* ── raw form snapshot (saved with the case; money is always recomputed on the server) ── */
+  function snapshot(): FormState {
+    return {
+      v: 1, buildingType, completed, legalTotal, legalResi, units, violations, zones, nfHousing, nfSince, detachedMax, road, landRight,
+      unpaid, unpaidAmount, priorCount, priorPaid, unitIncrease, asOfDate, stdMode, official, officialYear, idx,
+      ordinanceRate, smallReduction, aggravation, requiredSlots, costPerSlot,
+    };
+  }
+  function restore(f: FormState) {
+    setBuildingType(f.buildingType); setCompleted(f.completed); setLegalTotal(f.legalTotal); setLegalResi(f.legalResi);
+    setUnits(f.units); setViolations(f.violations.length ? f.violations : [newViolation()]); setZones(f.zones);
+    setNfHousing(f.nfHousing); setNfSince(f.nfSince); setDetachedMax(f.detachedMax); setRoad(f.road); setLandRight(f.landRight);
+    setUnpaid(f.unpaid); setUnpaidAmount(f.unpaidAmount); setPriorCount(f.priorCount); setPriorPaid(f.priorPaid);
+    setUnitIncrease(f.unitIncrease); setAsOfDate(f.asOfDate); setStdMode(f.stdMode); setOfficial(f.official); setOfficialYear(f.officialYear);
+    setIdx(f.idx); setOrdinanceRate(f.ordinanceRate); setSmallReduction(f.smallReduction); setAggravation(f.aggravation);
+    setRequiredSlots(f.requiredSlots); setCostPerSlot(f.costPerSlot);
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (survey?.initial) restore(survey.initial); }, [survey?.caseId]);
+
+  /* ── survey: pull 건축물대장·토지 for the case and prefill ── */
+  async function pullRegistry() {
+    if (!survey) return;
+    setBusy(true); setError("");
+    try {
+      const data = await api<Lookup>(`/api/cases/${survey.caseId}/registry`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}),
+      });
+      setLookup(data);
+      applyPrefill(data.prefill);
+    } catch (err) { setError((err as Error).message); }
+    finally { setBusy(false); }
+  }
 
   /* ── step 0: search ── */
   async function search(e: React.FormEvent) {
@@ -281,14 +308,21 @@ export default function SelfCheck() {
       ...(unpaid === "yes" && unpaidAmount ? { unpaidPenalties: Math.round(n(unpaidAmount)) } : {}),
     } : undefined;
 
+    const form = snapshot();
     try {
-      const data = await api<{ eligibility: EligibilityResult | null; estimate: CaseEstimate | null }>("/api/estimate/preview", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ eligibility, estimate }),
-      });
+      const data = survey
+        ? await api<{ eligibility: EligibilityResult | null; estimate: CaseEstimate | null }>(`/api/cases/${survey.caseId}/survey`, {
+            method: "PUT", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ eligibility, ...(estimate ? { estimate } : {}), building: { form } }),
+          })
+        : await api<{ eligibility: EligibilityResult | null; estimate: CaseEstimate | null }>("/api/estimate/preview", {
+            method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ eligibility, estimate }),
+          });
       setResult(data);
-      setLastInputs({ eligibility, estimate });
+      setLastInputs({ eligibility, estimate, form });
+      if (survey) { setSavedAt(new Date().toLocaleTimeString("ko-KR")); survey.onSaved?.(); }
       setStep(3);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (!survey) window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
@@ -299,11 +333,11 @@ export default function SelfCheck() {
   /* ───────────────────────── render ───────────────────────── */
   return (
     <div>
-      <div className="steps no-print">
+      {!survey && <div className="steps no-print">
         {["1 주소", "2 건축물 정보", "3 자가진단 입력", "4 결과"].map((s, i) => (
           <span key={s} className={i === step ? "on" : i < step ? "done" : ""}>{s}</span>
         ))}
-      </div>
+      </div>}
 
       {error && <div className="note bad no-print">오류: {error}</div>}
 
@@ -378,7 +412,17 @@ export default function SelfCheck() {
         <>
           <section className="card">
             <h2>건축물</h2>
-            <p className="sub">{picked ? picked.candidate.roadAddr : "주소 없이 직접 입력"} — 불러온 값은 고칠 수 있습니다.</p>
+            <p className="sub">{survey ? survey.address : picked ? picked.candidate.roadAddr : "주소 없이 직접 입력"} — 불러온 값은 고칠 수 있습니다.</p>
+            {survey && (
+              <div className="note info">
+                <button className="btn small" type="button" disabled={busy} onClick={pullRegistry}>{busy ? "불러오는 중…" : "건축물대장·토지 정보 불러오기"}</button>
+                <span style={{ marginLeft: 8 }}>대장상 적법 면적·세대별 전용면적·제외구역을 채웁니다 (입력한 위반 내용은 유지).</span>
+                {lookup && <div className="small" style={{ marginTop: 6 }}>
+                  {lookup.prefill.forms.mainPurpose ?? "-"} · 대장 연면적 {fmtArea(lookup.prefill.forms.legalFloorArea)} · 사용승인 {fmtDate(lookup.prefill.forms.useApprovalDate)}
+                  {lookup.prefill.reviewHints.length > 0 && <ul>{lookup.prefill.reviewHints.map((h) => <li key={h}>{h}</li>)}</ul>}
+                </div>}
+              </div>
+            )}
             <label className="f"><span>건축물 유형</span>
               <select value={buildingType} onChange={(e) => setBuildingType(e.target.value as BuildingType | "")}>
                 <option value="">선택하세요</option>
@@ -554,8 +598,8 @@ export default function SelfCheck() {
 
           {missing.length > 0 && <div className="note warn no-print">입력 필요: {missing.join(", ")}</div>}
           <div className="actions no-print">
-            <button className="btn ghost" onClick={() => setStep(picked ? 1 : 0)}>이전</button>
-            <button className="btn" disabled={busy || missing.length > 0} onClick={calculate}>{busy ? "계산 중…" : "결과 보기"}</button>
+            {survey ? <span /> : <button className="btn ghost" onClick={() => setStep(picked ? 1 : 0)}>이전</button>}
+            <button className="btn" disabled={busy || missing.length > 0} onClick={calculate}>{busy ? (survey ? "저장 중…" : "계산 중…") : survey ? "저장하고 계산" : "결과 보기"}</button>
           </div>
         </>
       )}
@@ -563,6 +607,7 @@ export default function SelfCheck() {
       {/* ── STEP 3 ── */}
       {step === 3 && result && (
         <>
+          {survey && <div className="note info no-print">현장조사 내용을 저장했습니다{savedAt ? ` (${savedAt})` : ""}. 민원인 화면과 관리 화면에 이 금액이 표시됩니다. <button className="btn link" onClick={() => setStep(2)}>입력 고치기</button></div>}
           {result.eligibility && (
             <div className={`verdict ${result.eligibility.verdict}`}>
               <div className="big">{VERDICT_TEXT[result.eligibility.verdict].big}</div>
@@ -573,7 +618,7 @@ export default function SelfCheck() {
           <section className="card">
             <h2>건축물</h2>
             <dl className="kv">
-              <dt>주소</dt><dd>{picked ? `${picked.candidate.roadAddr} (지번 ${picked.candidate.jibunAddr})` : "직접 입력"}</dd>
+              <dt>주소</dt><dd>{survey ? survey.address : picked ? `${picked.candidate.roadAddr} (지번 ${picked.candidate.jibunAddr})` : "직접 입력"}</dd>
               <dt>유형</dt><dd>{buildingType ? TYPE_LABEL[buildingType] : "-"}</dd>
               <dt>연면적 (위반 포함)</dt><dd>{fmtArea(Math.round(totalAfter * 100) / 100)} · 주거용 {fmtArea(Math.round(Math.min(resiAfter, totalAfter) * 100) / 100)}</dd>
               <dt>위반 면적 합계</dt><dd>{fmtArea(Math.round(addedTotal * 100) / 100)}</dd>
@@ -661,7 +706,7 @@ export default function SelfCheck() {
             <section className="card"><h2>예상 부담금</h2><p className="sub" style={{ margin: 0 }}>위반 면적을 입력하면 과태료·취득세를 계산합니다.</p></section>
           )}
 
-          <section className="card no-print">
+          {!survey && <><section className="card no-print">
             <h2>다음 단계</h2>
             <p className="sub">결과는 입력하신 내용 기준의 참고용이며, 건축사 현장조사로 확정됩니다.</p>
             <div className="actions" style={{ justifyContent: "flex-start" }}>
@@ -677,8 +722,8 @@ export default function SelfCheck() {
             violationSummary: violationAreas.filter((v) => v.a > 0).map((v, i) => `${(v.label.trim() || `위반 ${i + 1}`)} ${KIND_LABEL[v.kind].replace(/ \(.*\)$/, "")} ${v.a}㎡`).join(", "),
             estViolationArea: addedTotal,
             completedByCutoff: completed,
-            selfCheck: lastInputs ? { eligibility: lastInputs.eligibility, ...(lastInputs.estimate ? { estimate: lastInputs.estimate } : {}) } : null,
-          }} />
+            selfCheck: lastInputs ? { eligibility: lastInputs.eligibility, ...(lastInputs.estimate ? { estimate: lastInputs.estimate } : {}), form: lastInputs.form } : null,
+          }} /></>}
         </>
       )}
     </div>
