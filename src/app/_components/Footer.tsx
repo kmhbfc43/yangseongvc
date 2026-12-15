@@ -17,7 +17,7 @@ export default function Footer() {
         </div>
         {op.officeName && (
           <p>
-            {[op.officeName, op.architectName && `대표 건축사 ${op.architectName}`, op.licenseNo && `건축사 등록번호 ${op.licenseNo}`, op.bizRegNo && `사업자등록번호 ${op.bizRegNo}`, op.address, op.phone && `전화 ${op.phone}`, op.email]
+            {[op.officeName, op.architectName && `대표 건축사 ${op.architectName}`, op.licenseNo && `건축사 등록번호 ${op.licenseNo}`, op.adminAgentNo && `${op.adminAgentOffice || "행정사"} 업무신고 ${op.adminAgentNo}`, op.bizRegNo && `사업자등록번호 ${op.bizRegNo}`, op.address, op.phone && `전화 ${op.phone}`, op.email]
               .filter(Boolean).join(" | ")}
           </p>
         )}

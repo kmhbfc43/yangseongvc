@@ -11,6 +11,8 @@ export const SITE = {
     officeName: "" as string,           // 예: ○○건축사사무소
     architectName: "" as string,        // 대표 건축사 성명
     licenseNo: "" as string,            // 건축사 자격번호
+    adminAgentOffice: "" as string,     // 행정사사무소 명칭 (대표 건축사가 행정사를 겸함, 2026-12-16)
+    adminAgentNo: "" as string,         // 행정사 업무신고(확인)번호
     bizRegNo: "" as string,             // 사업자등록번호
     address: "" as string,
     phone: "" as string,                // 예: 02-000-0000
