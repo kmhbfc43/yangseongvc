@@ -26,7 +26,14 @@ export async function submitCase(sb: Supabase, i: z.infer<typeof SubmitCaseSchem
     p_violation_summary: i.violationSummary,
     p_est_violation_area: i.estViolationArea ?? null,
     p_completed_by_cutoff: i.completedByCutoff,
-    p_intake: { note: i.note ?? null, ...(i.parcel ? { parcel: i.parcel } : {}) },
+    p_intake: {
+      note: i.note ?? null,
+      ...(i.parcel ? { parcel: i.parcel } : {}),
+      // 자가진단: 입력값과 서버 재계산 결과를 함께 보관 (민원인이 본 금액을 건축사가 그대로 확인)
+      ...(i.selfCheck && (i.selfCheck.eligibility || i.selfCheck.estimate)
+        ? { selfCheck: { input: i.selfCheck, result: previewEstimate(i.selfCheck), rulesVersion: RULES_VERSION, at: new Date().toISOString() } }
+        : {}),
+    },
     p_owner_name: i.ownerName,
     p_owner_phone: i.ownerPhone,
     p_consent_privacy: i.consentPrivacy,
@@ -43,18 +50,60 @@ export async function submitCase(sb: Supabase, i: z.infer<typeof SubmitCaseSchem
   return { id, caseNo: null, via: "account" };
 }
 
+/** 민원인 화면에 보여 줄 사건 한 건 (쿠키 사건·계정 사건 공통 형태). 연락처·내부 메모는 포함하지 않음 */
+export interface CitizenCase {
+  id: string; caseNo: string; stage: string; address: string; buildingType: string | null;
+  officeName: string | null; officePhone: string | null;
+  contractFee: number | null; contractScope: string | null; architectSigned: boolean; citizenSigned: boolean;
+  filedAt: string | null; locked: boolean; createdAt: string; via: "cookie" | "account";
+}
+
 /** 쿠키로 접수한 사건 + 로그인 계정의 사건 */
 export async function listCitizenCases(sb: Supabase) {
   const tokens = (await readCaseTokens()).map((x) => x.t);
-  const viaCookie = tokens.length ? (unwrap(await sb.rpc("get_cases_by_tokens", { p_tokens: tokens })) as { case_id: string }[]) : [];
+  type CookieRow = {
+    case_id: string; case_no: string; stage: string; address: string; building_type: string | null;
+    office_name: string | null; office_phone: string | null; contract_fee: number | null; contract_scope: string | null;
+    architect_signed: boolean; citizen_signed: boolean; filed_at: string | null; locked: boolean; created_at: string;
+  };
+  const cookieRows = tokens.length ? (unwrap(await sb.rpc("get_cases_by_tokens", { p_tokens: tokens })) as CookieRow[]) : [];
+  const viaCookie: CitizenCase[] = cookieRows.map((r) => ({
+    id: r.case_id, caseNo: r.case_no, stage: r.stage, address: r.address, buildingType: r.building_type,
+    officeName: r.office_name, officePhone: r.office_phone, contractFee: r.contract_fee, contractScope: r.contract_scope,
+    architectSigned: r.architect_signed, citizenSigned: r.citizen_signed, filedAt: r.filed_at, locked: r.locked,
+    createdAt: r.created_at, via: "cookie",
+  }));
+
   const user = (await sb.auth.getUser()).data.user;
-  const viaAccount = user ? ((await listMyCases(sb)) as { id: string }[]) : [];
+  let viaAccount: CitizenCase[] = [];
+  if (user) {
+    type AccRow = {
+      id: string; case_no: string; stage: string; address: string; building_type: string | null; filed_at: string | null;
+      locked: boolean; created_at: string; offices: { name: string; phone: string | null } | null;
+      contracts: { fee_krw: number; scope: string; architect_signed_at: string | null; citizen_signed_at: string | null } | null;
+    };
+    const rows = unwrap(
+      await sb.from("cases")
+        .select("id, case_no, stage, address, building_type, filed_at, locked, created_at, offices(name, phone), contracts(fee_krw, scope, architect_signed_at, citizen_signed_at)")
+        .eq("applicant_id", user.id)
+        .order("created_at", { ascending: false }),
+    ) as unknown as AccRow[];
+    const seen = new Set(viaCookie.map((c) => c.id));
+    viaAccount = rows.filter((r) => !seen.has(r.id)).map((r) => ({
+      id: r.id, caseNo: r.case_no, stage: r.stage, address: r.address, buildingType: r.building_type,
+      officeName: r.offices?.name ?? null, officePhone: r.offices?.phone ?? null,
+      contractFee: r.contracts?.fee_krw ?? null, contractScope: r.contracts?.scope ?? null,
+      architectSigned: !!r.contracts?.architect_signed_at, citizenSigned: !!r.contracts?.citizen_signed_at,
+      filedAt: r.filed_at, locked: r.locked, createdAt: r.created_at, via: "account",
+    }));
+  }
   const settings = unwrap(await sb.rpc("public_settings")) as { link_anonymous_cases_on_login: boolean };
+  const unlinkedCookie = user ? cookieRows.length : 0;
   return {
     signedIn: !!user,
     cookieCases: viaCookie,
     accountCases: viaAccount,
-    canLinkCookieCases: !!user && settings.link_anonymous_cases_on_login && viaCookie.length > 0,
+    canLinkCookieCases: !!user && settings.link_anonymous_cases_on_login && unlinkedCookie > 0,
   };
 }
 

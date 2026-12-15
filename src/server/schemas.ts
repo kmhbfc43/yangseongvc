@@ -36,6 +36,8 @@ export const SubmitCaseSchema = z.object({
   ownerPhone: z.string().trim().regex(/^0\d{1,2}-?\d{3,4}-?\d{4}$/, "전화번호 형식"),
   consentPrivacy: z.literal(true),
   consentThirdParty: z.literal(true),
+  /** 자가진단 입력값 (선택). 서버가 다시 계산해 사건 접수 기록(intake)에 함께 저장 — 건축사 상담용 */
+  selfCheck: z.lazy(() => SelfCheckSchema).optional(),
 });
 
 export const EligibilitySchema = z.object({
@@ -142,3 +144,8 @@ export const ContractSchema = z.object({
 
 export const SignSchema = z.object({ feeSeen: won });
 export const ClaimSchema = z.object({ officeId: z.string().uuid() });
+
+export const SelfCheckSchema = z.object({
+  eligibility: EligibilitySchema.optional(),
+  estimate: EstimateSchema.optional(),
+});

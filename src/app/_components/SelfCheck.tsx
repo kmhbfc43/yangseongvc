@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import type { Prefill, SourceStatus } from "@/domain/registry";
 import type { BuildingType, EligibilityResult, ExclusionZone } from "@/domain/eligibility";
 import type { CaseEstimate, Line } from "@/domain/fees";
+import ApplyForm from "./ApplyForm";
 
 /* ───────────────────────── types & labels ───────────────────────── */
 
@@ -170,6 +171,7 @@ export default function SelfCheck() {
 
   // step 3 — result
   const [result, setResult] = useState<{ eligibility: EligibilityResult | null; estimate: CaseEstimate | null } | null>(null);
+  const [lastInputs, setLastInputs] = useState<{ eligibility: unknown; estimate: unknown } | null>(null);
 
   /* ── step 0: search ── */
   async function search(e: React.FormEvent) {
@@ -284,6 +286,7 @@ export default function SelfCheck() {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ eligibility, estimate }),
       });
       setResult(data);
+      setLastInputs({ eligibility, estimate });
       setStep(3);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) { setError((err as Error).message); }
@@ -666,8 +669,16 @@ export default function SelfCheck() {
               <button className="btn ghost" onClick={() => setStep(2)}>입력 고치기</button>
               <button className="btn ghost" onClick={() => { setStep(0); setRows(null); setPicked(null); setLookup(null); setResult(null); setViolations([newViolation()]); }}>다른 건물 진단</button>
             </div>
-            <div className="note info">건축사 상담 신청은 준비 중입니다. 접수 기능이 열리면 이 결과를 그대로 건축사사무소에 보낼 수 있습니다.</div>
           </section>
+          <ApplyForm prefill={{
+            parcel: picked?.parcel ?? null,
+            address: picked ? `${picked.candidate.roadAddr} (지번 ${picked.candidate.jibunAddr})`.slice(0, 200) : "",
+            buildingType,
+            violationSummary: violationAreas.filter((v) => v.a > 0).map((v, i) => `${(v.label.trim() || `위반 ${i + 1}`)} ${KIND_LABEL[v.kind].replace(/ \(.*\)$/, "")} ${v.a}㎡`).join(", "),
+            estViolationArea: addedTotal,
+            completedByCutoff: completed,
+            selfCheck: lastInputs ? { eligibility: lastInputs.eligibility, ...(lastInputs.estimate ? { estimate: lastInputs.estimate } : {}) } : null,
+          }} />
         </>
       )}
     </div>

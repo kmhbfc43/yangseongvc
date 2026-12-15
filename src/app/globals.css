@@ -123,3 +123,35 @@ footer.site { color: var(--faint); font-size: 12px; margin-top: 28px; }
   details { display: block; }
   details > * { display: block; }
 }
+
+/* ── top bar ── */
+nav.top { background: #fff; border-bottom: 1px solid var(--line); }
+nav.top .inner { max-width: 1040px; margin: 0 auto; padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+nav.top .brand { font-weight: 800; color: var(--brand); text-decoration: none; }
+nav.top .links { display: flex; gap: 16px; align-items: center; font-size: 14px; flex-wrap: wrap; }
+nav.top .links a { color: var(--ink); text-decoration: none; }
+nav.top .links a:hover { color: var(--brand); text-decoration: underline; }
+nav.top form.inline { display: flex; gap: 8px; align-items: center; margin: 0; }
+nav.top .who { color: var(--muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wrap.wide { max-width: 1040px; }
+input[type="email"], input[type="tel"], textarea {
+  width: 100%; padding: 9px 11px; font-size: 15px; border: 1px solid #c9d0d8; border-radius: 7px; background: #fff; color: var(--ink); font-family: inherit;
+}
+textarea { min-height: 80px; resize: vertical; }
+.btn.kakao { background: #fee500; color: #191600; }
+.btn.danger { background: #fff; color: var(--bad); border: 1px solid var(--bad); }
+
+/* ── case cards ── */
+.case { border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 10px; background: #fff; }
+.case .top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.case .no { font-weight: 700; font-variant-numeric: tabular-nums; }
+.case .addr { color: var(--muted); font-size: 14px; margin: 2px 0 8px; }
+.stagebar { display: flex; gap: 3px; margin: 8px 0; }
+.stagebar span { flex: 1; height: 6px; border-radius: 3px; background: #e6e9ee; }
+.stagebar span.on { background: var(--brand); }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.toggle { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.toggle:last-child { border-bottom: 0; }
+.toggle .d { font-size: 13px; color: var(--muted); }
+.scroll { overflow-x: auto; }
