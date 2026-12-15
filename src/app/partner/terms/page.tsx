@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SITE } from "@/site";
 import { PARTNER_TERMS_REVIEWED, PARTNER_TERMS_VERSION, partnerTerms } from "@/partnerTerms";
 
-export const metadata = { title: "참여 사무소 이용약관 · 양성화 자가진단" };
+export const metadata = { title: "참여 사무소 이용약관 · 양성화 자가진단", alternates: { canonical: "/partner/terms" } };
 
 export default function PartnerTermsPage() {
   const operator = SITE.operator.officeName || "운영 건축사사무소";

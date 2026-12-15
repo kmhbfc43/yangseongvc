@@ -2,7 +2,11 @@ import Link from "next/link";
 import { daysLeft, filingOpen, operatorReady, SITE } from "@/site";
 import { Picto, type PictoName } from "./_components/Pictos";
 
+import { abs, pageMeta, SITE_URL } from "@/seo";
+
 export const revalidate = 3600; // 남은 날 수를 한 시간마다 새로 계산
+export const metadata = pageMeta("/", "위반건축물 양성화 자가진단 · 특정건축물 특별조치법",
+  "우리 집이 특정건축물 양성화 대상인지, 과태료·취득세가 대략 얼마인지 1분 만에 확인하고 건축사 상담을 신청하세요. 신고 기간 2026.12.17~2028.6.16.");
 
 const KINDS: { p: PictoName; t: string }[] = [
   { p: "rooftop", t: "옥상에 방·창고를 지은 경우" },
@@ -12,7 +16,8 @@ const KINDS: { p: PictoName; t: string }[] = [
   { p: "ngs_housing", t: "상가로 허가받은 곳에 사람이 사는 경우" },
 ];
 
-const FAQ: { q: string; a: React.ReactNode }[] = [
+/** a = 화면용, text = 구조화 데이터(FAQPage)용. 둘의 문장은 같아야 함 */
+const FAQ: { q: string; a: React.ReactNode; text?: string }[] = [
   { q: "구청에 적발되지 않았는데도 신고할 수 있나요?",
     a: "네. 적발 여부와 관계없이 요건에 맞으면 소유자가 신고할 수 있습니다. 이행강제금을 낸 적이 없다면 과태료는 이행강제금 1회분의 5배로 계산됩니다." },
   { q: "이미 이행강제금을 여러 번 냈어요.",
@@ -26,7 +31,8 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   { q: "로그인해야 하나요?",
     a: "필요 없습니다. 상담을 신청한 브라우저에서 「내 접수」를 누르면 진행 상황을 볼 수 있습니다. 접수번호는 따로 메모해 두세요." },
   { q: "제 정보는 어디에 쓰이나요?",
-    a: (<>성명·연락처·건물 주소는 상담과 신고 대행에만 쓰이고, 사건을 맡은 건축사사무소에만 전달됩니다. 자세한 내용은 <Link href="/privacy">개인정보처리방침</Link>에 있습니다.</>) },
+    a: (<>성명·연락처·건물 주소는 상담과 신고 대행에만 쓰이고, 사건을 배정받은 건축사사무소 한 곳에만 전달됩니다. 자세한 내용은 <Link href="/privacy">개인정보처리방침</Link>에 있습니다.</>),
+    text: "성명·연락처·건물 주소는 상담과 신고 대행에만 쓰이고, 사건을 배정받은 건축사사무소 한 곳에만 전달됩니다. 자세한 내용은 개인정보처리방침에 있습니다." },
 ];
 
 export default function Home() {
@@ -34,9 +40,22 @@ export default function Home() {
   const left = daysLeft();
   const op = SITE.operator;
   const feeNote = SITE.architectFeeNote || "건물 규모와 위반 내용에 따라 다르며, 상담 때 견적을 드립니다.";
+  const ld: Record<string, unknown>[] = [
+    { "@context": "https://schema.org", "@type": "WebSite", name: SITE.name, url: abs("/"), inLanguage: "ko-KR" },
+    { "@context": "https://schema.org", "@type": "FAQPage",
+      mainEntity: FAQ.map((f) => ({ "@type": "Question", name: f.q,
+        acceptedAnswer: { "@type": "Answer", text: f.text ?? (typeof f.a === "string" ? f.a : "") } })) },
+  ];
+  if (operatorReady()) {
+    ld.push({ "@context": "https://schema.org", "@type": "ProfessionalService", name: op.officeName, url: SITE_URL.toString(),
+      description: "특정건축물 정리에 관한 특별조치법에 따른 위반건축물 양성화 상담과 신고 대행",
+      areaServed: "KR", ...(op.phone ? { telephone: op.phone } : {}),
+      ...(op.address ? { address: { "@type": "PostalAddress", streetAddress: op.address, addressCountry: "KR" } } : {}) });
+  }
 
   return (
     <main>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
       <section className="pub hero">
         <div>
           <h1>위반건축물 표시, 이번에 지울 수 있을까요?</h1>

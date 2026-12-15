@@ -4,6 +4,7 @@ import SelfCheck from "../_components/SelfCheck";
 export const metadata = {
   title: "자세히 계산하기 · 위반건축물 양성화",
   description: "건축물대장을 불러와 면적·위반 항목별로 과태료와 취득세를 원 단위까지 계산합니다.",
+  alternates: { canonical: "/calc" },
 };
 
 export default function CalcPage() {

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SITE } from "@/site";
 import { CONSENT_VERSION, THIRD_PARTY_CONSENT } from "@/consent";
 
-export const metadata = { title: "개인정보처리방침 · 위반건축물 양성화 자가진단" };
+export const metadata = { title: "개인정보처리방침 · 위반건축물 양성화 자가진단", alternates: { canonical: "/privacy" } };
 
 const TBD = "등록 예정";
 

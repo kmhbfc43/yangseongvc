@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { SITE } from "@/site";
 
-export const metadata = { title: "이용약관 · 위반건축물 양성화 자가진단" };
+export const metadata = { title: "이용약관 · 위반건축물 양성화 자가진단", alternates: { canonical: "/terms" } };
 
 /**
  * 의뢰인(건물 소유자) 이용약관.

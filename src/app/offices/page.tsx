@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { supabaseForRequest } from "@/lib/supabase/server";
 
-export const metadata = { title: "참여 건축사사무소 · 양성화 자가진단" };
+export const metadata = { title: "참여 건축사사무소 · 양성화 자가진단", alternates: { canonical: "/offices" } };
 export const dynamic = "force-dynamic";
 
 type Row = { name: string; representative_name: string; address: string | null; phone: string | null; service_sigungu: string[]; is_operator: boolean };

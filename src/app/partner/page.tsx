@@ -1,6 +1,6 @@
 import PartnerHome from "./PartnerHome";
 
-export const metadata = { title: "참여 건축사사무소 · 양성화 자가진단" };
+export const metadata = { title: "참여 건축사사무소 · 양성화 자가진단", alternates: { canonical: "/partner" } };
 export const dynamic = "force-dynamic";
 
 export default function PartnerPage() {
