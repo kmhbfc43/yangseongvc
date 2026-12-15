@@ -3188,8 +3188,8 @@
     const CITIZEN_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
     // Tier B: Supabase Auth + per-row RLS (drop-in replacement for notebookAppApi / platform_state row)
     // Fill these constants then hard-refresh; when unset, the app keeps working 100% local (Tier A).
-    const SB_URL = `https://pjovurvgakuirlcwtnge.supabase.co`;
-    const SB_KEY = `sb_publishable_V0v_3UbdnDRzuQPmcwPuTg_TJXdWyIx`;
+    const SB_URL = ``; // 2026-12-15: 도쿄 프로젝트 연결 해제 (로컬 데모 모드). 운영 데이터는 서울 프로젝트 + /api 사용
+    const SB_KEY = ``;
     const SB_BUCKET = `cad-media`;
     let sbClient = null;
     let sbReady = false;      // Supabase client initialized

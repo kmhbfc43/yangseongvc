@@ -26,6 +26,11 @@ const DB_ERRORS: Record<string, [number, string]> = {
   parcel_required: [400, "먼저 주소 검색으로 대지(지번)를 선택해 주세요."],
   role_change_forbidden: [403, "권한을 변경할 수 없습니다."],
   rate_limited: [429, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."],
+  cannot_withdraw: [409, "계약 전 사건만 철회할 수 있습니다."],
+  too_many_tokens: [400, "조회할 사건이 너무 많습니다."],
+  linking_disabled: [403, "비로그인 접수 사건의 계정 연결 기능이 꺼져 있습니다."],
+  setting_unknown: [400, "알 수 없는 설정입니다."],
+  office_status_change_forbidden: [403, "사무소 승인 상태는 관리자만 바꿀 수 있습니다."],
 };
 
 /** Public-data source failures → status + Korean message. Raw detail goes to the server log only. */

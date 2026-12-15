@@ -38,7 +38,7 @@ LEGAL_REVIEW.md      checklist for the licensed architect
 | Method | Path | Who | What |
 |---|---|---|---|
 | POST | /api/estimate/preview | anyone | eligibility + fee estimate, nothing stored |
-| POST | /api/cases | citizen | 상담 접수 (consents required) |
+| POST | /api/cases | anyone | 상담 접수 (consents required). Signed out → cookie token (httpOnly `yc_cases`, SHA-256 in DB); signed in → account |
 | GET | /api/cases | signed-in | my cases (role-scoped by RLS) |
 | GET | /api/cases/:id | parties | case + contact + contract + files + log |
 | GET | /api/calls | approved architect | dispatch pool |
@@ -51,7 +51,12 @@ LEGAL_REVIEW.md      checklist for the licensed architect
 | GET | /api/address?q= | anyone | 도로명주소 search → candidates + parcel codes (PNU) |
 | POST | /api/lookup | signed-in | registry preview for a parcel (nothing stored) |
 | POST | /api/cases/:id/registry | parties | pull 건축물대장·토지 data, store immutable snapshot, return prefill |
-| POST | /api/offices | signed-in | register office (pending) |
+| GET | /api/my-cases | anyone | citizen: cases from this browser's cookie + signed-in account |
+| POST | /api/cases/:id/withdraw | applicant | withdraw before contract (cookie token or account) |
+| POST | /api/me/link-cases | signed-in | move cookie cases into the account (setting `link_anonymous_cases_on_login`) |
+| GET | /api/settings | anyone | public settings |
+| GET/POST | /api/admin/settings | admin | `office_auto_approve`, `office_auto_dispatch`, `link_anonymous_cases_on_login` |
+| POST | /api/offices | signed-in | register office (auto-approved or pending, per setting) |
 | POST | /api/admin/offices/:id | admin | approve / suspend / dispatch on-off |
 | POST | /api/admin/cases/:id/lock | admin | lock / unlock |
 
@@ -82,3 +87,10 @@ Login screens (Kakao / email), all UI, file upload UI, PDF generation of 별지 
 5. Check: `GET /api/health` shows which keys are set and `region: icn1`.
    With `HEALTH_TOKEN` set: `curl -H "x-health-token: …" https://<domain>/api/health?deep=1` calls every source once
    on a fixed sample parcel and reports ok / empty / error per source.
+
+## Supabase (production)
+
+Project `yangseong`, Seoul (`ap-northeast-2`), migrations 0001–0005 applied 2026-12-15.
+Citizens may submit without login (cookie token); Kakao login is optional (enable the provider in
+Supabase → Authentication → Providers → Kakao). First admin: after your dad signs up, run
+`select set_config('app.bypass_guard','on',true); update public.profiles set role='admin' where id='<user id>';`

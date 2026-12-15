@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { checkEligibility, estimateCase, RULES_VERSION } from "@/domain";
 import type { Supabase } from "@/lib/supabase/server";
 import { unwrap } from "./http";
+import { addCaseToken, readCaseTokens, tokenFor } from "./citizenCookie";
 import type {
   ContractSchema, EligibilitySchema, EstimateSchema, StageSchema, SubmitCaseSchema, SurveySchema,
 } from "./schemas";
@@ -11,24 +12,61 @@ function kstToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
 }
 
-/** 민원인 접수 — returns new case id */
-export async function submitCase(sb: Supabase, i: z.infer<typeof SubmitCaseSchema>) {
-  return unwrap(
-    await sb.rpc("submit_case", {
-      p_address: i.address,
-      p_sido: i.sido ?? i.parcel?.sidoName ?? null,
-      p_sigungu: i.sigungu ?? i.parcel?.sigunguName ?? null,
-      p_building_type: i.buildingType ?? null,
-      p_violation_summary: i.violationSummary,
-      p_est_violation_area: i.estViolationArea ?? null,
-      p_completed_by_cutoff: i.completedByCutoff,
-      p_intake: { note: i.note ?? null, ...(i.parcel ? { parcel: i.parcel } : {}) },
-      p_owner_name: i.ownerName,
-      p_owner_phone: i.ownerPhone,
-      p_consent_privacy: i.consentPrivacy,
-      p_consent_third_party: i.consentThirdParty,
-    }),
-  ) as string;
+/**
+ * 민원인 접수. 로그인했으면 계정으로, 아니면 쿠키 토큰으로 (2026-12-15 운영 결정).
+ * Returns the new case id and number.
+ */
+export async function submitCase(sb: Supabase, i: z.infer<typeof SubmitCaseSchema>): Promise<{ id: string; caseNo: string | null; via: "account" | "cookie" }> {
+  const user = (await sb.auth.getUser()).data.user;
+  const args = {
+    p_address: i.address,
+    p_sido: i.sido ?? i.parcel?.sidoName ?? null,
+    p_sigungu: i.sigungu ?? i.parcel?.sigunguName ?? null,
+    p_building_type: i.buildingType ?? null,
+    p_violation_summary: i.violationSummary,
+    p_est_violation_area: i.estViolationArea ?? null,
+    p_completed_by_cutoff: i.completedByCutoff,
+    p_intake: { note: i.note ?? null, ...(i.parcel ? { parcel: i.parcel } : {}) },
+    p_owner_name: i.ownerName,
+    p_owner_phone: i.ownerPhone,
+    p_consent_privacy: i.consentPrivacy,
+    p_consent_third_party: i.consentThirdParty,
+  };
+  if (!user) {
+    const rows = unwrap(await sb.rpc("submit_case_anon", args)) as { case_id: string; case_no: string; access_token: string }[];
+    const r = rows[0];
+    if (!r) throw new Error("server_error");
+    await addCaseToken({ id: r.case_id, no: r.case_no, t: r.access_token });
+    return { id: r.case_id, caseNo: r.case_no, via: "cookie" };
+  }
+  const id = unwrap(await sb.rpc("submit_case", args)) as string;
+  return { id, caseNo: null, via: "account" };
+}
+
+/** 쿠키로 접수한 사건 + 로그인 계정의 사건 */
+export async function listCitizenCases(sb: Supabase) {
+  const tokens = (await readCaseTokens()).map((x) => x.t);
+  const viaCookie = tokens.length ? (unwrap(await sb.rpc("get_cases_by_tokens", { p_tokens: tokens })) as { case_id: string }[]) : [];
+  const user = (await sb.auth.getUser()).data.user;
+  const viaAccount = user ? ((await listMyCases(sb)) as { id: string }[]) : [];
+  const settings = unwrap(await sb.rpc("public_settings")) as { link_anonymous_cases_on_login: boolean };
+  return {
+    signedIn: !!user,
+    cookieCases: viaCookie,
+    accountCases: viaAccount,
+    canLinkCookieCases: !!user && settings.link_anonymous_cases_on_login && viaCookie.length > 0,
+  };
+}
+
+export async function withdrawCase(sb: Supabase, caseId: string) {
+  const t = await tokenFor(caseId);
+  if (t) { unwrap(await sb.rpc("withdraw_case_by_token", { p_case: caseId, p_token: t })); return; }
+  unwrap(await sb.rpc("transition_case", { p_case: caseId, p_to: "withdrawn", p_note: null, p_filed_at: null }));
+}
+
+export async function linkCookieCases(sb: Supabase) {
+  const tokens = (await readCaseTokens()).map((x) => x.t);
+  return unwrap(await sb.rpc("link_cases_to_me", { p_tokens: tokens })) as number;
 }
 
 export async function listMyCases(sb: Supabase) {
@@ -107,6 +145,8 @@ export async function proposeContract(sb: Supabase, caseId: string, i: z.infer<t
 }
 
 export async function signContract(sb: Supabase, caseId: string, feeSeen: number) {
+  const t = await tokenFor(caseId);
+  if (t) { unwrap(await sb.rpc("sign_contract_by_token", { p_case: caseId, p_token: t, p_fee_seen: feeSeen })); return; }
   unwrap(await sb.rpc("sign_contract", { p_case: caseId, p_fee_seen: feeSeen }));
 }
 
