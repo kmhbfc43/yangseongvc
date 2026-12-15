@@ -6,9 +6,31 @@ import {
   type EasyAnswers, type EasyArea, type EasyBuilding, type EasyPaid, type EasySize, type EasyViolation, type YNU,
 } from "@/domain/easyCheck";
 import ApplyForm from "../_components/ApplyForm";
+import { api } from "../_components/api";
 import { Picto } from "../_components/Pictos";
 
-type StepId = "violations" | "building" | "completed" | "size" | "half" | "area" | "paid";
+type StepId = "address" | "violations" | "building" | "completed" | "size" | "half" | "area" | "paid";
+
+/** 주소 검색 결과 한 줄 (/api/address) */
+type Found = { candidate: { roadAddr: string; jibunAddr: string; buildingName: string | null }; parcel: Record<string, string | null> };
+/** 건축물대장·토지 자동 조회 결과에서 민원인 화면에 쓰는 것만 */
+type Reg = {
+  parcel: Record<string, string | null>; roadAddr: string; jibunAddr: string;
+  status: "loading" | "ok" | "failed";
+  building: EasyBuilding | null; mainPurpose: string | null; floorArea: number | null;
+  useApprovalDate: string | null; zones: string[];
+};
+type LookupRes = {
+  prefill: {
+    fields: { key: string; value: unknown }[];
+    forms: { mainPurpose: string | null; legalFloorArea: number | null; useApprovalDate: string | null };
+  };
+};
+const ZONE_LABEL: Record<string, string> = {
+  greenbelt: "개발제한구역", road_side_zone: "접도구역", protected_forest: "보전산지", military_protection: "군사시설 보호구역",
+  urban_development_zone: "도시개발구역", redevelopment_zone: "정비구역(재개발·재건축 등)",
+};
+const fmtDate = (d: string | null) => (d && /^\d{8}$/.test(d) ? `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6, 8)}` : d);
 
 const BUILDINGS: { v: EasyBuilding; t: string; d: string }[] = [
   { v: "villa", t: "빌라 (다세대주택)", d: "호수마다 따로 등기된 3~4층 공동주택" },
@@ -62,7 +84,7 @@ const VIOLATIONS: EasyViolation[] = ["rooftop", "balcony", "piloti", "split_unit
 
 function stepsFor(x: EasyAnswers): StepId[] {
   const ngs = x.building === "ngs_building" || x.violations.includes("ngs_housing");
-  return ["violations", "building", "completed", ...(x.building !== "unknown" ? ["size" as const] : []), ...(ngs ? ["half" as const] : []), "area", "paid"];
+  return ["address", "violations", "building", "completed", ...(x.building !== "unknown" ? ["size" as const] : []), ...(ngs ? ["half" as const] : []), "area", "paid"];
 }
 
 function Opt({ on, onClick, t, d, picto }: { on: boolean; onClick: () => void; t: string; d?: string; picto?: Parameters<typeof Picto>[0]["name"] }) {
@@ -95,8 +117,15 @@ export default function EasyCheck() {
   const [answered, setAnswered] = useState<Set<StepId>>(new Set());
   const [i, setI] = useState(0);
   const [done, setDone] = useState(false);
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchErr, setSearchErr] = useState("");
+  const [reg, setReg] = useState<Reg | null>(null);
   const top = useRef<HTMLDivElement>(null);
 
+  const answeredRef = useRef(answered);
+  answeredRef.current = answered;
   const steps = useMemo(() => stepsFor(a), [a]);
   const step = steps[Math.min(i, steps.length - 1)]!;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -127,6 +156,39 @@ export default function EasyCheck() {
       return { ...x, violations: rest.includes(v) ? rest.filter((y) => y !== v) : [...rest, v] };
     });
   };
+
+  async function search(e: React.FormEvent) {
+    e.preventDefault();
+    if (q.trim().length < 2) return;
+    setSearching(true); setSearchErr(""); setFound(null);
+    try { setFound(await api<Found[]>(`/api/address?q=${encodeURIComponent(q.trim())}`)); }
+    catch (err) { setSearchErr((err as Error).message); }
+    finally { setSearching(false); }
+  }
+
+  /** 주소를 고르면 건축물대장을 불러와 건물 종류를 미리 골라 둠. 조회가 실패해도 주소는 그대로 접수에 씀 */
+  async function pick(f: Found) {
+    const base: Reg = { parcel: f.parcel, roadAddr: f.candidate.roadAddr, jibunAddr: f.candidate.jibunAddr, status: "loading",
+      building: null, mainPurpose: null, floorArea: null, useApprovalDate: null, zones: [] };
+    setReg(base); setFound(null);
+    setAnswered((s) => new Set(s).add("address"));
+    next();
+    try {
+      const r = await api<LookupRes>("/api/lookup", { body: { parcel: f.parcel } });
+      const field = (k: string) => r.prefill.fields.find((x) => x.key === k)?.value;
+      const t = field("buildingType");
+      const main = r.prefill.forms.mainPurpose;
+      const building: EasyBuilding | null =
+        t === "multi_unit" ? "villa" : t === "detached" ? "detached" : t === "multi_household" ? "multi_household"
+          : main && /근린생활/.test(main) ? "ngs_building" : null;
+      const zones = Array.isArray(field("zones")) ? (field("zones") as string[]).map((z) => ZONE_LABEL[z] ?? z) : [];
+      setReg({ ...base, status: "ok", building, mainPurpose: main, floorArea: r.prefill.forms.legalFloorArea,
+        useApprovalDate: r.prefill.forms.useApprovalDate, zones });
+      if (building) {
+        setA((x) => (answeredRef.current.has("building") ? x : { ...x, building, size: "unknown" }));
+      }
+    } catch { setReg({ ...base, status: "failed" }); }
+  }
 
   if (done && result) {
     const vt = VERDICT_TEXT[result.verdict];
@@ -170,12 +232,28 @@ export default function EasyCheck() {
           <ul className="docs">{result.documents.map((d) => <li key={d}>{d}</li>)}</ul>
         </section>
 
+        {reg && (
+          <section className="card">
+            <h2>우리 건물</h2>
+            <dl className="facts">
+              <dt>주소</dt><dd>{reg.roadAddr}<div className="small muted">지번 {reg.jibunAddr}</div></dd>
+              {reg.status === "ok" && reg.mainPurpose && <><dt>건축물대장 용도</dt><dd>{reg.mainPurpose}</dd></>}
+              {reg.status === "ok" && reg.floorArea != null && <><dt>대장상 연면적</dt><dd>{reg.floorArea.toLocaleString("ko-KR")}㎡ <span className="small muted">(불법으로 늘린 부분은 빠진 넓이)</span></dd></>}
+              {reg.status === "ok" && reg.useApprovalDate && <><dt>사용승인일</dt><dd>{fmtDate(reg.useApprovalDate)}</dd></>}
+            </dl>
+            {reg.status === "ok" && reg.zones.length > 0 && (
+              <div className="note warn">대지가 {reg.zones.join(", ")}에 포함되어 있어 이번 특별법 대상에서 빠질 수 있습니다. 구역 지정 전에 지은 건물 등 예외가 있으니 상담 때 확인해 드립니다.</div>
+            )}
+            {reg.status === "failed" && <p className="small muted" style={{ margin: 0 }}>건축물대장을 지금 불러오지 못했습니다. 주소는 상담 신청에 그대로 전달되고, 건축사가 직접 확인합니다.</p>}
+          </section>
+        )}
+
         {result.verdict === "unlikely" && (
           <p className="sub">대상이 아니라고 나와도 건물 상황에 따라 다른 방법(일반 추인 허가, 원상복구 등)이 있을 수 있습니다. 궁금하면 그래도 상담을 신청해 주세요.</p>
         )}
         <ApplyForm prefill={{
-            parcel: null,
-            address: "",
+            parcel: reg?.parcel ?? null,
+            address: reg ? `${reg.roadAddr} (지번 ${reg.jibunAddr})`.slice(0, 200) : "",
             buildingType,
             violationSummary: `[1분 자가진단] ${summary}`,
             estViolationArea: 0,
@@ -188,7 +266,7 @@ export default function EasyCheck() {
           }} />
 
         <div className="nav">
-          <button className="btn line" onClick={() => { setDone(false); setI(0); setA(EMPTY); setAnswered(new Set()); scrollTop(); }}>처음부터 다시</button>
+          <button className="btn line" onClick={() => { setDone(false); setI(0); setA(EMPTY); setAnswered(new Set()); setReg(null); setQ(""); setFound(null); scrollTop(); }}>처음부터 다시</button>
           <Link className="btn line" href="/calc">자세히 계산하기</Link>
         </div>
         <p className="why">이 결과는 입력하신 답을 바탕으로 한 참고용입니다. 최종 판단과 금액은 건축사의 현장조사와 관할 구청 심의로 정해집니다.</p>
@@ -201,6 +279,26 @@ export default function EasyCheck() {
     <div className="quiz" ref={top}>
       <div className="bar" aria-hidden><span style={{ width: `${pct}%` }} /></div>
       <div className="count"><span>{i + 1} / {steps.length}</span><span>1분 자가진단</span></div>
+
+      {step === "address" && (<>
+        <h1>건물 주소를 알려 주세요</h1>
+        <p className="help">도로명이나 지번으로 찾으면 건축물대장을 불러와 건물 종류와 넓이를 미리 확인합니다.</p>
+        <form className="search" onSubmit={search}>
+          <input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="예: 연남동 373-20 또는 연남로 4" aria-label="주소 검색" autoComplete="street-address" />
+          <button className="btn" disabled={searching || q.trim().length < 2}>{searching ? "찾는 중…" : "찾기"}</button>
+        </form>
+        {searchErr && <div className="note bad">{searchErr}</div>}
+        {found && found.length === 0 && <p className="help">검색 결과가 없습니다. 동 이름과 번지(예: 연남동 373-20)로 찾아 보세요.</p>}
+        {found && found.length > 0 && (
+          <div className="opts">
+            {found.slice(0, 8).map((f) => (
+              <Opt key={f.parcel.pnu ?? f.candidate.roadAddr} on={reg?.parcel.pnu === f.parcel.pnu} onClick={() => pick(f)}
+                t={f.candidate.roadAddr} d={`지번 ${f.candidate.jibunAddr}`} />
+            ))}
+          </div>
+        )}
+        {reg && !found && <p className="help">선택한 주소: <strong>{reg.roadAddr}</strong> (지번 {reg.jibunAddr})</p>}
+      </>)}
 
       {step === "violations" && (<>
         <h1>어떤 부분이 문제인가요?</h1>
@@ -215,9 +313,13 @@ export default function EasyCheck() {
       {step === "building" && (<>
         <h1>어떤 건물인가요?</h1>
         <p className="help">건물 종류마다 대상이 되는 면적 기준이 다릅니다.</p>
+        {reg?.status === "loading" && <p className="help">건축물대장을 불러오는 중입니다…</p>}
+        {reg?.status === "ok" && reg.mainPurpose && (
+          <p className="help">건축물대장에는 <strong>「{reg.mainPurpose}」</strong>로 되어 있어요.{reg.building ? " 맞으면 그대로 다음을 누르세요." : ""}</p>
+        )}
         <div className="opts">
           {BUILDINGS.map((b) => (
-            <Opt key={b.v} on={answered.has("building") && a.building === b.v} onClick={() => choose("building", "building", b.v)} t={b.t} d={b.d} picto={b.v === "unknown" ? "unknown" : b.v} />
+            <Opt key={b.v} on={(answered.has("building") || reg?.building === b.v) && a.building === b.v} onClick={() => choose("building", "building", b.v)} t={b.t} d={b.d} picto={b.v === "unknown" ? "unknown" : b.v} />
           ))}
         </div>
       </>)}
@@ -240,6 +342,9 @@ export default function EasyCheck() {
             ? "등기부등본이나 분양 서류의 '전용면적'입니다. 불법으로 넓힌 부분까지 합친 넓이로 고르세요."
             : "건축물대장의 '연면적'입니다. 불법으로 늘린 부분까지 합친 넓이로 고르세요."}
         </p>
+        {a.building !== "villa" && reg?.status === "ok" && reg.floorArea != null && (
+          <p className="help">이 건물의 대장상 연면적은 <strong>{reg.floorArea.toLocaleString("ko-KR")}㎡</strong>예요. 여기에 불법으로 늘린 넓이를 더해 고르세요.</p>
+        )}
         <div className="opts">
           {SIZES[a.building].map((s) => (
             <Opt key={s.v} on={answered.has("size") && a.size === s.v} onClick={() => choose("size", "size", s.v)} t={s.t} d={s.d} />
@@ -279,10 +384,13 @@ export default function EasyCheck() {
 
       <div className="nav">
         <button className="btn line" disabled={i === 0} onClick={() => { setI(i - 1); scrollTop(); }}>이전</button>
+        {step === "address" && (reg
+          ? <button className="btn" onClick={next}>다음</button>
+          : <button className="btn line" onClick={() => { setAnswered((s) => new Set(s).add("address")); next(); }}>주소 없이 계속</button>)}
         {step === "violations" && (
           <button className="btn" disabled={a.violations.length === 0} onClick={() => { setAnswered((s) => new Set(s).add("violations")); next(); }}>다음</button>
         )}
-        {step !== "violations" && answered.has(step) && <button className="btn" onClick={next}>다음</button>}
+        {step !== "violations" && step !== "address" && (answered.has(step) || (step === "building" && !!reg?.building && a.building === reg.building)) && <button className="btn" onClick={next}>다음</button>}
       </div>
       <p className="why">답한 내용은 상담을 신청할 때만 저장됩니다.</p>
     </div>
