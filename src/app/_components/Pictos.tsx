@@ -8,7 +8,7 @@ const ground = <line x1="6" y1="82" x2="114" y2="82" {...S} />;
 const win = (x: number, y: number, k = 0) => <rect key={`${x}-${y}-${k}`} x={x} y={y} width="10" height="9" {...S} strokeWidth={1.6} />;
 
 export type PictoName =
-  | "rooftop" | "balcony" | "piloti" | "split_units" | "ngs_housing" | "unknown"
+  | "rooftop" | "balcony" | "piloti" | "whole_building" | "split_units" | "ngs_housing" | "unknown"
   | "villa" | "detached" | "multi_household" | "ngs_building";
 
 export function Picto({ name, title }: { name: PictoName; title?: string }) {
@@ -45,6 +45,17 @@ function body(name: PictoName) {
         <line x1="24" y1="58" x2="24" y2="82" {...S} /><line x1="94" y1="58" x2="94" y2="82" {...S} />
         <rect x="50" y="58" width="44" height="24" {...Y} />
         <rect x="64" y="66" width="9" height="16" {...S} strokeWidth={1.6} />
+      </>);
+    case "whole_building":
+      // 허가받은 본채(흰색) 옆에 허가 없이 지은 별채(노랑)
+      return (<>
+        {ground}
+        <rect x="14" y="30" width="48" height="52" {...S} />
+        <path d="M10 32 L38 14 L66 32" {...S} />
+        {[42, 60].map((y) => [22, 42].map((x) => win(x, y)))}
+        <rect x="72" y="48" width="38" height="34" {...Y} />
+        <path d="M68 50 L91 36 L114 50" {...Y} fill="none" />
+        <rect x="86" y="64" width="10" height="18" {...S} strokeWidth={1.6} />
       </>);
     case "split_units":
       return (<>

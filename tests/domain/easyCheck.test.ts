@@ -45,13 +45,14 @@ describe("1분 자가진단 판단", () => {
 describe("1분 자가진단 금액 범위", () => {
   it("범위의 양 끝이 상세 엔진 계산과 정확히 같음 (단독 20㎡ 증축, 10~20㎡ 구간)", () => {
     const r = easyCheck(base, AS_OF)!;
-    const est = (area: number) => estimateCase({
+    const est = (area: number, kind: "unpermitted" | "unreported" = "unpermitted") => estimateCase({
       asOfDate: AS_OF, stdValue: { mode: "estimated", structureIndex: 1, usageIndex: 1, locationIndex: 1, residualRate: 0.8 },
-      items: [{ id: "x", label: "x", kind: "unpermitted", areaSqm: area, previouslyPenalized: false, createsFloorArea: true, smallTestArea: null }],
+      items: [{ id: "x", label: "x", kind, areaSqm: area, previouslyPenalized: false, createsFloorArea: true, smallTestArea: null }],
       penalty: { isResidential: true, areaForSmallTest: null, otherItemsQualifyForReduction: false },
       fine: { priorPenaltyCount: 0, priorPenaltyPaid: 0 }, tax: {}, parking: { unitIncreasingMajorRepair: false, neighborhoodFacilityHousing: false },
     });
-    expect(r.cost!.total.low).toBe(est(10).fine.total + est(10).tax.total);
+    // 낮은 쪽은 신고 대상(70%), 높은 쪽은 허가 대상(100%) — 2026-12-16 결정
+    expect(r.cost!.total.low).toBe(est(10, "unreported").fine.total + est(10, "unreported").tax.total);
     expect(r.cost!.total.high).toBe(est(20).fine.total + est(20).tax.total);
     expect(r.cost!.total.low).toBeLessThan(r.cost!.total.high);
   });
@@ -90,5 +91,27 @@ describe("1분 자가진단 금액 범위", () => {
       const v = checkEligibility(r.engine.eligibility).verdict;
       expect({ likely: "eligible", check: "needs_review", unlikely: "ineligible" }[r.verdict]).toBe(v);
     }
+  });
+});
+
+describe("증축 비율 범위와 허가 없이 지은 건물 (2026-12-16)", () => {
+  it("같은 넓이면 낮은 쪽 과태료는 높은 쪽의 70%", () => {
+    const r = easyCheck({ ...base, area: "a20" }, AS_OF);
+    const low = easyCheck({ ...base, area: "a20" }, AS_OF);
+    expect(r.cost!.fine.low).toBeGreaterThan(0);
+    // 넓이 구간 양 끝(10㎡, 20㎡)과 비율(0.7, 1.0)을 함께 반영: low/high = 0.7 × 10/20
+    expect(low.cost!.fine.low / low.cost!.fine.high).toBeCloseTo(0.35, 2);
+    expect(r.notes.join(" ")).toMatch(/70%/);
+  });
+  it("건물 전체·별채: 큰 넓이 구간, 취득세는 건물 전체, 건축사에게는 100%로 넘김", () => {
+    const r = easyCheck({ ...base, violations: ["whole_building"], area: "a165" }, AS_OF);
+    expect(r.cost).not.toBeNull();
+    expect(r.cost!.tax.low).toBeGreaterThan(0);
+    const small = easyCheck({ ...base, violations: ["whole_building"], area: "a33" }, AS_OF);
+    expect(r.cost!.total.high).toBeGreaterThan(small.cost!.total.high);
+    expect(r.engine.estimate!.items[0]).toMatchObject({ kind: "unpermitted", createsFloorArea: true, label: "허가 없이 지은 건물" });
+    expect(r.reasons.map((x) => x.text).join(" ")).toMatch(/건물 전체/);
+    expect(r.documents.join(" ")).toMatch(/항공사진/);
+    expect(r.documents.join(" ")).not.toMatch(/정부24/);
   });
 });

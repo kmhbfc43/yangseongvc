@@ -19,12 +19,15 @@ type Reg = {
   status: "loading" | "ok" | "failed";
   building: EasyBuilding | null; mainPurpose: string | null; floorArea: number | null;
   useApprovalDate: string | null; zones: string[];
+  /** 대장 조회는 됐는데 이 지번에 건축물대장이 없음 → 건물 전체가 무허가일 수 있음 */
+  noRegister: boolean;
 };
 type LookupRes = {
   prefill: {
     fields: { key: string; value: unknown }[];
     forms: { mainPurpose: string | null; legalFloorArea: number | null; useApprovalDate: string | null };
   };
+  sources: Record<string, { status: string }>;
 };
 const ZONE_LABEL: Record<string, string> = {
   greenbelt: "개발제한구역", road_side_zone: "접도구역", protected_forest: "보전산지", military_protection: "군사시설 보호구역",
@@ -71,7 +74,9 @@ const AREAS: { v: EasyArea; t: string; d?: string }[] = [
   { v: "a20", t: "10~20㎡", d: "약 3~6평 · 작은 방 하나 정도" },
   { v: "a33", t: "20~33㎡", d: "약 6~10평 · 방 두 개 정도" },
   { v: "a66", t: "33~66㎡", d: "약 10~20평 · 한 층의 일부" },
-  { v: "a100", t: "66㎡ 넘음", d: "약 20평 넘음" },
+  { v: "a100", t: "66~100㎡", d: "약 20~30평" },
+  { v: "a165", t: "100~165㎡", d: "약 30~50평 · 건물 전체·별채" },
+  { v: "a330", t: "165~330㎡", d: "약 50~100평 · 건물 전체·별채" },
   { v: "unknown", t: "잘 모르겠어요", d: "금액은 상담 때 알려 드립니다" },
 ];
 
@@ -80,7 +85,7 @@ const PAID: { v: EasyPaid; t: string }[] = [
   { v: "4", t: "4번" }, { v: "5plus", t: "5번 이상" }, { v: "unknown", t: "잘 모르겠어요" },
 ];
 
-const VIOLATIONS: EasyViolation[] = ["rooftop", "balcony", "piloti", "split_units", "ngs_housing", "unknown"];
+const VIOLATIONS: EasyViolation[] = ["rooftop", "balcony", "piloti", "whole_building", "split_units", "ngs_housing", "unknown"];
 
 function stepsFor(x: EasyAnswers): StepId[] {
   const ngs = x.building === "ngs_building" || x.violations.includes("ngs_housing");
@@ -153,7 +158,10 @@ export default function EasyCheck() {
     setA((x) => {
       if (v === "unknown") return { ...x, violations: x.violations.includes("unknown") ? [] : ["unknown"] };
       const rest = x.violations.filter((y) => y !== "unknown");
-      return { ...x, violations: rest.includes(v) ? rest.filter((y) => y !== v) : [...rest, v] };
+      const violations = rest.includes(v) ? rest.filter((y) => y !== v) : [...rest, v];
+      // 건물 전체 전용 넓이 구간을 골랐다가 '건물 전체'를 빼면 넓이를 다시 묻도록
+      const bigArea = x.area === "a165" || x.area === "a330";
+      return { ...x, violations, ...(bigArea && !violations.includes("whole_building") ? { area: "unknown" as EasyArea } : {}) };
     });
   };
 
@@ -169,7 +177,7 @@ export default function EasyCheck() {
   /** 주소를 고르면 건축물대장을 불러와 건물 종류를 미리 골라 둠. 조회가 실패해도 주소는 그대로 접수에 씀 */
   async function pick(f: Found) {
     const base: Reg = { parcel: f.parcel, roadAddr: f.candidate.roadAddr, jibunAddr: f.candidate.jibunAddr, status: "loading",
-      building: null, mainPurpose: null, floorArea: null, useApprovalDate: null, zones: [] };
+      building: null, mainPurpose: null, floorArea: null, useApprovalDate: null, zones: [], noRegister: false };
     setReg(base); setFound(null);
     setAnswered((s) => new Set(s).add("address"));
     next();
@@ -182,8 +190,10 @@ export default function EasyCheck() {
         t === "multi_unit" ? "villa" : t === "detached" ? "detached" : t === "multi_household" ? "multi_household"
           : main && /근린생활/.test(main) ? "ngs_building" : null;
       const zones = Array.isArray(field("zones")) ? (field("zones") as string[]).map((z) => ZONE_LABEL[z] ?? z) : [];
+      const titleOk = r.sources?.["hub.title"]?.status === "ok";
+      const noRegister = titleOk && !main && !t && r.prefill.forms.legalFloorArea == null;
       setReg({ ...base, status: "ok", building, mainPurpose: main, floorArea: r.prefill.forms.legalFloorArea,
-        useApprovalDate: r.prefill.forms.useApprovalDate, zones });
+        useApprovalDate: r.prefill.forms.useApprovalDate, zones, noRegister });
       if (building) {
         setA((x) => (answeredRef.current.has("building") ? x : { ...x, building, size: "unknown" }));
       }
@@ -244,6 +254,9 @@ export default function EasyCheck() {
             {reg.status === "ok" && reg.zones.length > 0 && (
               <div className="note warn">대지가 {reg.zones.join(", ")}에 포함되어 있어 이번 특별법 대상에서 빠질 수 있습니다. 구역 지정 전에 지은 건물 등 예외가 있으니 상담 때 확인해 드립니다.</div>
             )}
+            {reg.status === "ok" && reg.noRegister && (
+              <div className="note warn">이 주소에는 건축물대장이 없습니다. 건물 전체를 허가 없이 지었거나 지번이 다를 수 있습니다. 상담 때 건축사가 확인합니다.</div>
+            )}
             {reg.status === "failed" && <p className="small muted" style={{ margin: 0 }}>건축물대장을 지금 불러오지 못했습니다. 주소는 상담 신청에 그대로 전달되고, 건축사가 직접 확인합니다.</p>}
           </section>
         )}
@@ -303,6 +316,9 @@ export default function EasyCheck() {
       {step === "violations" && (<>
         <h1>어떤 부분이 문제인가요?</h1>
         <p className="help">해당하는 것을 모두 고르세요. 그림과 비슷하면 됩니다.</p>
+        {reg?.noRegister && (
+          <div className="note warn">이 주소에는 건축물대장이 없습니다. 건물 전체를 허가 없이 지었다면 &lsquo;{VIOLATION_LABEL.whole_building}&rsquo;을 고르세요.</div>
+        )}
         <div className="opts">
           {VIOLATIONS.map((v) => (
             <Opt key={v} on={a.violations.includes(v)} onClick={() => toggleViolation(v)} t={VIOLATION_LABEL[v]} picto={v} />
@@ -363,10 +379,12 @@ export default function EasyCheck() {
       </>)}
 
       {step === "area" && (<>
-        <h1>불법으로 늘리거나 바꾼 부분은 얼마나 넓은가요?</h1>
-        <p className="help">대략이면 됩니다. 과태료와 취득세가 이 넓이로 정해집니다.</p>
+        <h1>{a.violations.includes("whole_building") ? "허가 없이 지은 건물(별채)은 얼마나 넓은가요?" : "불법으로 늘리거나 바꾼 부분은 얼마나 넓은가요?"}</h1>
+        <p className="help">{a.violations.includes("whole_building")
+          ? "모든 층 바닥 넓이를 합친 넓이입니다. 대략이면 됩니다. 과태료와 취득세가 이 넓이로 정해집니다."
+          : "대략이면 됩니다. 과태료와 취득세가 이 넓이로 정해집니다."}</p>
         <div className="opts">
-          {AREAS.map((x) => (
+          {AREAS.filter((x) => a.violations.includes("whole_building") || (x.v !== "a165" && x.v !== "a330")).map((x) => (
             <Opt key={x.v} on={answered.has("area") && a.area === x.v} onClick={() => choose("area", "area", x.v)} t={x.t} d={x.d} />
           ))}
         </div>
