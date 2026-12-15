@@ -27,7 +27,7 @@ const DEFAULT_SCOPE = [
   "※ 과태료·취득세 등 공과금과 부설주차장 설치비는 용역비에 포함되지 않습니다.",
 ].join("\n");
 const ACTION_LABEL: Record<string, string> = {
-  case_submitted: "상담 접수", case_claimed: "건축사 수임", case_released: "수임 반환", contract_proposed: "계약 제안",
+  case_submitted: "상담 접수", case_claimed: "건축사 수임", case_assigned: "사무소 배정", case_released: "수임 반환", application_submitted: "수임 신청", application_withdrawn: "수임 신청 취소", application_declined: "수임 신청 거절", contract_proposed: "계약 제안",
   contract_signed: "계약 서명", stage_changed: "단계 변경", survey_saved: "현장조사 저장", registry_pulled: "대장 조회",
   case_locked: "잠금", case_unlocked: "잠금 해제",
 };
@@ -125,9 +125,9 @@ export default function CaseWorkspace({ id }: { id: string }) {
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
-  if (error && !d) return <div className="note bad">{error} <Link href="/office">목록으로</Link></div>;
+  if (error && !d) return <div className="note bad">{error} <Link href="/partner">목록으로</Link></div>;
   if (!d || !me) return <p className="muted">불러오는 중…</p>;
-  if (!me.user) return <section className="card"><Link className="btn" href={`/login?next=/office/cases/${id}`}>로그인</Link></section>;
+  if (!me.user) return <section className="card"><Link className="btn" href={`/login?next=/partner/cases/${id}`}>로그인</Link></section>;
 
   const c = d.case;
   const isAdmin = me.role === "admin";
@@ -154,15 +154,15 @@ export default function CaseWorkspace({ id }: { id: string }) {
   }
 
   async function release() {
-    if (!window.confirm("수임을 반환하면 이 사건은 다시 대기열로 돌아가 다른 사무소가 수임할 수 있습니다.")) return;
+    if (!window.confirm("수임을 반환하면 이 사건은 다시 열린 요청으로 돌아가 다른 사무소에 배정될 수 있습니다.")) return;
     setBusy(true);
-    try { await api(`/api/cases/${id}/release`, { body: {} }); window.location.href = "/office"; }
+    try { await api(`/api/cases/${id}/release`, { body: {} }); window.location.href = "/partner"; }
     catch (e) { setError((e as Error).message); setBusy(false); }
   }
 
   return (
     <>
-      <p className="small"><Link href={isAdmin && !isMine ? "/admin" : "/office"}>← 목록</Link></p>
+      <p className="small"><Link href={isAdmin && !isMine ? "/admin" : "/partner"}>← 목록</Link></p>
       {error && <div className="note bad">{error}</div>}
 
       <section className="card">

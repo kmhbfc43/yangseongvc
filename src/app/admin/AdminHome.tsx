@@ -4,26 +4,32 @@ import { useEffect, useMemo, useState } from "react";
 import { nextStages, STAGE_LABEL, STAGES, type Stage } from "@/domain/workflow";
 import { api, fmtDateTime, won } from "../_components/api";
 import { StagePill } from "../_components/StageBar";
+import OfficeDocs from "../_components/OfficeDocs";
+import { PARTNER_TERMS_VERSION } from "@/partnerTerms";
 
-type Setting = { key: string; value: boolean; description: string; updated_at: string };
+type Setting = { key: string; value: boolean | string; description: string; updated_at: string };
 type Office = {
   id: string; name: string; representative_name: string; architect_license_no: string; office_reg_no: string;
   address: string | null; phone: string | null; service_sigungu: string[]; status: "pending" | "approved" | "suspended";
-  dispatch_enabled: boolean; created_at: string;
+  dispatch_enabled: boolean; created_at: string; intro: string | null; is_operator: boolean;
+  partner_terms_version: string | null; partner_terms_accepted_at: string | null;
 };
+type Application = { id: string; case_id: string; office_id: string; note: string | null; est_fee_krw: number | null; earliest_visit: string | null; status: string; created_at: string };
 type Case = {
   id: string; case_no: string; stage: Stage; address: string; sigungu: string | null; building_type: string | null;
   violation_summary: string | null; est_violation_area: number | null; completed_by_cutoff: string | null;
   intake: { note?: string | null; selfCheck?: { result?: { eligibility?: { verdict: string } | null; estimate?: { total: number } | null } } };
   locked: boolean; submitted_anonymously: boolean; created_at: string; office_id: string | null;
   offices: { name: string } | null; case_contacts: { owner_name: string; owner_phone: string } | null;
+  contracts: { citizen_signed_at: string | null } | null;
 };
-type Data = { settings: Setting[]; offices: Office[]; cases: Case[] };
+type Data = { settings: Setting[]; offices: Office[]; cases: Case[]; applications: Application[] };
 
 const SETTING_LABEL: Record<string, string> = {
   office_auto_approve: "건축사사무소 자동 승인",
   office_auto_dispatch: "자동 승인 시 바로 수임 허용",
   link_anonymous_cases_on_login: "비로그인 접수 사건을 로그인 계정으로 옮기기 허용",
+  case_auto_assign: "상담 요청 자동 배정",
 };
 const TYPE: Record<string, string> = { multi_unit: "다세대", multi_household: "다가구", detached: "단독" };
 const VERDICT: Record<string, string> = { eligible: "대상", ineligible: "비대상", needs_review: "확인 필요" };
@@ -31,12 +37,66 @@ const VERDICT: Record<string, string> = { eligible: "대상", ineligible: "비�
 // claimed → submitted goes through the office's release, not a stage change
 const ADMIN_TARGETS = (s: Stage) => nextStages(s, "admin").filter((t) => t !== "claimed" && t !== "contracted" && !(s === "claimed" && t === "submitted"));
 
+/** 배정 대기·계약 전 사건의 배정 패널: 신청한 사무소, 운영 사무소, 다른 승인 사무소 */
+function AssignPanel({ c, apps, offices, busy, act }: { c: Case; apps: Application[]; offices: Office[]; busy: string; act: (k: string, fn: () => Promise<unknown>) => void }) {
+  const [open, setOpen] = useState(false);
+  const [other, setOther] = useState("");
+  const byId = new Map(offices.map((o) => [o.id, o]));
+  const operator = offices.find((o) => o.is_operator && o.status === "approved");
+  const others = offices.filter((o) => o.status === "approved" && o.id !== c.office_id && !apps.some((a) => a.office_id === o.id));
+  const assign = (officeId: string) => {
+    const name = byId.get(officeId)?.name ?? "";
+    const msg = c.office_id ? `${c.case_no}을(를) ${c.offices?.name}에서 ${name}(으)로 재배정합니다. 이전 사무소가 낸 계약 제안은 지워집니다.` : `${c.case_no}을(를) ${name}에 배정합니다. 그 사무소에 소유자 연락처가 열립니다.`;
+    if (window.confirm(msg)) act(c.id, () => api(`/api/admin/cases/${c.id}/assign`, { body: { officeId } }));
+  };
+  return (
+    <div>
+      {c.offices?.name ?? <span className="muted">미배정</span>}
+      {apps.length > 0 && <div><span className="pill warn" style={{ marginLeft: 0 }}>신청 {apps.length}</span></div>}
+      <div><button className="btn link small" onClick={() => setOpen(!open)}>{open ? "닫기" : c.office_id ? "재배정" : "배정"}</button></div>
+      {open && (
+        <div className="assign">
+          {apps.map((a) => {
+            const o = byId.get(a.office_id);
+            return (
+              <div className="row" key={a.id}>
+                <div className="small">
+                  <strong>{o?.name ?? "?"}</strong>{o?.is_operator && <span className="pill ok">운영</span>}
+                  <div className="muted">{fmtDateTime(a.created_at)}{a.est_fee_krw != null ? ` · 예상 ${won(a.est_fee_krw)}` : ""}{a.earliest_visit ? ` · 방문 ${a.earliest_visit}~` : ""}</div>
+                  {a.note && <div style={{ whiteSpace: "pre-wrap" }}>{a.note}</div>}
+                  {o?.service_sigungu.length ? <div className="muted">지역 {o.service_sigungu.join(", ")}</div> : null}
+                </div>
+                <div style={{ whiteSpace: "nowrap" }}>
+                  <button className="btn small" disabled={!!busy} onClick={() => assign(a.office_id)}>배정</button>{" "}
+                  <button className="btn small ghost" disabled={!!busy} onClick={() => { if (window.confirm(`${o?.name}의 신청을 거절합니다.`)) act(a.id, () => api(`/api/admin/applications/${a.id}/decline`, { body: {} })); }}>거절</button>
+                </div>
+              </div>
+            );
+          })}
+          {operator && operator.id !== c.office_id && !apps.some((a) => a.office_id === operator.id) && (
+            <div className="row"><div className="small"><strong>{operator.name}</strong><span className="pill ok">운영</span><div className="muted">우리 사무소가 직접 맡기</div></div>
+              <button className="btn small" disabled={!!busy} onClick={() => assign(operator.id)}>배정</button></div>
+          )}
+          <div className="row">
+            <select value={other} onChange={(e) => setOther(e.target.value)} style={{ padding: "5px 6px", fontSize: 13 }} aria-label="다른 사무소">
+              <option value="">신청 안 한 다른 사무소…</option>
+              {others.filter((o) => !o.is_operator).map((o) => <option key={o.id} value={o.id}>{o.name}{o.dispatch_enabled ? "" : " (수임 중지)"}</option>)}
+            </select>
+            <button className="btn small ghost" disabled={!!busy || !other} onClick={() => assign(other)}>배정</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AdminHome() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [denied, setDenied] = useState<"login" | "admin" | null>(null);
   const [filter, setFilter] = useState<Stage | "open" | "all">("open");
   const [busy, setBusy] = useState("");
+  const [docsFor, setDocsFor] = useState("");
 
   const load = () => api<Data>("/api/admin/overview").then((d) => { setData(d); setError(""); }).catch((e: Error & { code?: string }) => {
     if (e.code === "auth_required") setDenied("login"); else if (e.code === "admin_only") setDenied("admin"); else setError(e.message);
@@ -60,11 +120,15 @@ export default function AdminHome() {
   if (!data) return error ? <div className="note bad">{error}</div> : <p className="muted">불러오는 중…</p>;
   const pending = data.offices.filter((o) => o.status === "pending").length;
   const waiting = data.cases.filter((c) => c.stage === "submitted").length;
+  const termsVersion = (data.settings.find((x) => x.key === "partner_terms_version")?.value as string | undefined) ?? "";
+  const hasOperator = data.offices.some((o) => o.is_operator);
 
   return (
     <>
       {error && <div className="note bad">{error}</div>}
-      <p className="sub">배정 대기 상담 <strong>{waiting}</strong>건 · 승인 대기 사무소 <strong>{pending}</strong>곳</p>
+      <p className="sub">배정 대기 상담 <strong>{waiting}</strong>건 · 수임 신청 <strong>{data.applications.length}</strong>건 · 승인 대기 사무소 <strong>{pending}</strong>곳</p>
+      {!hasOperator && <div className="note warn">운영 사무소가 지정되지 않았습니다. 대표 건축사 사무소를 등록·승인한 뒤 아래 사무소 목록에서 &lsquo;운영 사무소로 지정&rsquo;을 누르세요.</div>}
+      {termsVersion && termsVersion !== PARTNER_TERMS_VERSION && <div className="note bad">DB의 참여 약관 버전({termsVersion})과 화면의 약관 버전({PARTNER_TERMS_VERSION})이 다릅니다. 개발자에게 알려 주세요.</div>}
 
       <section className="card">
         <h2>사건 ({cases.length})</h2>
@@ -85,7 +149,7 @@ export default function AdminHome() {
                 const targets = ADMIN_TARGETS(c.stage);
                 return (
                   <tr key={c.id}>
-                    <td style={{ whiteSpace: "nowrap" }}><Link href={`/office/cases/${c.id}`}><strong>{c.case_no}</strong></Link><div className="small muted">{fmtDateTime(c.created_at)}</div>{c.submitted_anonymously && <span className="pill" style={{ marginLeft: 0 }}>비로그인</span>}</td>
+                    <td style={{ whiteSpace: "nowrap" }}><Link href={`/partner/cases/${c.id}`}><strong>{c.case_no}</strong></Link><div className="small muted">{fmtDateTime(c.created_at)}</div>{c.submitted_anonymously && <span className="pill" style={{ marginLeft: 0 }}>비로그인</span>}</td>
                     <td><StagePill stage={c.stage} />{c.locked && <span className="pill bad">잠금</span>}</td>
                     <td style={{ minWidth: 220 }}>
                       {c.address}
@@ -95,7 +159,11 @@ export default function AdminHome() {
                     </td>
                     <td style={{ whiteSpace: "nowrap" }}>{c.case_contacts ? <>{c.case_contacts.owner_name}<div><a href={`tel:${c.case_contacts.owner_phone}`}>{c.case_contacts.owner_phone}</a></div></> : "-"}</td>
                     <td className="num">{sc?.estimate ? won(sc.estimate.total) : "-"}{sc?.eligibility && <div className="small muted">{VERDICT[sc.eligibility.verdict]}</div>}</td>
-                    <td>{c.offices?.name ?? <span className="muted">미배정</span>}</td>
+                    <td style={{ minWidth: 120 }}>
+                      {(c.stage === "submitted" || (c.stage === "claimed" && !c.contracts?.citizen_signed_at)) && !c.locked
+                        ? <AssignPanel c={c} apps={data.applications.filter((x) => x.case_id === c.id)} offices={data.offices} busy={busy} act={act} />
+                        : c.offices?.name ?? <span className="muted">미배정</span>}
+                    </td>
                     <td style={{ whiteSpace: "nowrap" }}>
                       {targets.length > 0 && (
                         <select value="" disabled={!!busy} style={{ maxWidth: 140, padding: "5px 6px", fontSize: 13 }} onChange={(e) => {
@@ -131,7 +199,11 @@ export default function AdminHome() {
             <tbody>
               {data.offices.map((o) => (
                 <tr key={o.id}>
-                  <td><strong>{o.name}</strong><div className="small muted">대표 {o.representative_name} · {fmtDateTime(o.created_at)}</div></td>
+                  <td><strong>{o.name}</strong>{o.is_operator && <span className="pill ok">운영</span>}<div className="small muted">대표 {o.representative_name} · {fmtDateTime(o.created_at)}</div>
+                    {o.intro && <div className="small">{o.intro}</div>}
+                    {!o.is_operator && <div className="small muted">약관 {o.partner_terms_version === termsVersion ? "동의" : "미동의"}</div>}
+                    <button className="btn link small" onClick={() => setDocsFor(docsFor === o.id ? "" : o.id)}>{docsFor === o.id ? "서류 닫기" : "자격 서류 보기"}</button>
+                    {docsFor === o.id && <div className="assign"><OfficeDocs officeId={o.id} readOnly /></div>}</td>
                   <td className="small">자격 {o.architect_license_no}<div>신고 {o.office_reg_no}</div></td>
                   <td className="small">{o.phone ?? "-"}<div className="muted">{o.address ?? ""}</div><div className="muted">{o.service_sigungu.length ? o.service_sigungu.join(", ") : "전 지역"}</div></td>
                   <td>
@@ -141,6 +213,7 @@ export default function AdminHome() {
                   <td style={{ whiteSpace: "nowrap" }}>
                     {o.status !== "approved" && <button className="btn small" disabled={!!busy} onClick={() => act(o.id, () => api(`/api/admin/offices/${o.id}`, { body: { status: "approved", dispatchEnabled: true } }))}>승인</button>}{" "}
                     {o.status === "approved" && <button className="btn small ghost" disabled={!!busy} onClick={() => act(o.id, () => api(`/api/admin/offices/${o.id}`, { body: { status: "approved", dispatchEnabled: !o.dispatch_enabled } }))}>{o.dispatch_enabled ? "수임 중지" : "수임 허용"}</button>}{" "}
+                    {o.status === "approved" && !o.is_operator && <button className="btn small ghost" disabled={!!busy} onClick={() => { if (window.confirm(`${o.name}을(를) 운영 사무소로 지정합니다. (운영 사무소는 한 곳)`)) act(o.id, () => api("/api/admin/operator", { body: { officeId: o.id } })); }}>운영 사무소로 지정</button>}{" "}
                     {o.status !== "suspended" && <button className="btn small danger" disabled={!!busy} onClick={() => { if (window.confirm(`${o.name}을(를) 정지합니다.`)) act(o.id, () => api(`/api/admin/offices/${o.id}`, { body: { status: "suspended", dispatchEnabled: false } })); }}>정지</button>}
                   </td>
                 </tr>
@@ -153,7 +226,7 @@ export default function AdminHome() {
 
       <section className="card">
         <h2>운영 설정</h2>
-        {data.settings.map((s) => (
+        {data.settings.filter((s) => typeof s.value === "boolean").map((s) => (
           <div className="toggle" key={s.key}>
             <div><strong>{SETTING_LABEL[s.key] ?? s.key}</strong><div className="d">{s.description}</div></div>
             <label className="check" style={{ margin: 0 }}>
@@ -162,6 +235,10 @@ export default function AdminHome() {
             </label>
           </div>
         ))}
+        <div className="toggle">
+          <div><strong>참여 사무소 이용약관</strong><div className="d">현재 버전 {termsVersion || "-"}. 문안이 확정되면 버전을 올리고, 모든 참여 사무소가 다시 동의해야 수임 신청을 할 수 있습니다.</div></div>
+          <a className="btn small ghost" href="/partner/terms" target="_blank">약관 보기</a>
+        </div>
       </section>
     </>
   );

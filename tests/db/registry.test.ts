@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { as, asErr, freshDb, type Db } from "./harness";
+import { as, asErr, freshDb, legacyFirstCome, type Db } from "./harness";
 
 const U = {
   citizenA: "00000000-0000-0000-0000-00000000000a",
@@ -23,6 +23,7 @@ beforeAll(async () => {
   await db.exec(`select set_config('app.bypass_guard','on',false); update public.profiles set role='admin' where id='${U.admin}'; select set_config('app.bypass_guard','',false);`);
   officeX = (await as<{ id: string }>(db, U.archX, `select public.register_office('알파건축','김건축','11111','서초-0001','서초구','02','{서초구}') as id`))[0]!.id;
   await as(db, U.admin, `select public.admin_review_office($1,'approved',true)`, [officeX]);
+  await legacyFirstCome(db);
   caseId = (await as<{ id: string }>(db, U.citizenA,
     `select public.submit_case('서울특별시 서초구 언남로11길 7-19','서울특별시','서초구','multi_unit','옥상 증축',14.94,'yes',$1,'홍길동','010-0000-0000',true,true) as id`,
     [JSON.stringify({ note: null, parcel: PARCEL })]))[0]!.id;

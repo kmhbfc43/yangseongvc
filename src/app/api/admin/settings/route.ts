@@ -13,7 +13,7 @@ export async function GET() {
 }
 
 const Schema = z.object({
-  key: z.enum(["office_auto_approve", "office_auto_dispatch", "link_anonymous_cases_on_login"]),
+  key: z.enum(["office_auto_approve", "office_auto_dispatch", "link_anonymous_cases_on_login", "case_auto_assign"]),
   value: z.boolean(),
 });
 

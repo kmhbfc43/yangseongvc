@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { as, asErr, freshDb, type Db } from "./harness";
+import { as, asErr, freshDb, legacyFirstCome, type Db } from "./harness";
 import { TRANSITIONS } from "@/domain";
 
 const U = {
@@ -29,6 +29,7 @@ beforeAll(async () => {
   officePending = (await as<{ id: string }>(db, U.archPending, `select public.register_office('감마건축','박건축','33333','마포-0003','마포구','02-000-0002','{마포구}') as id`))[0]!.id;
   await as(db, U.admin, `select public.admin_review_office($1,'approved',true)`, [officeX]);
   await as(db, U.admin, `select public.admin_review_office($1,'approved',true)`, [officeY]);
+  await legacyFirstCome(db);
 
   caseId = (await submit(U.citizenA))[0]!.id;
 });
@@ -120,7 +121,7 @@ describe("작업 데이터·단계 변경", () => {
   it("감사 로그: 당사자는 자기 사건 로그만", async () => {
     const mine = await as<{ action: string }>(db, U.citizenA, `select action from public.audit_log order by id`);
     expect(mine.map((r) => r.action)).toEqual(
-      expect.arrayContaining(["case_submitted", "case_claimed", "contract_proposed", "contract_signed", "stage_changed"]),
+      expect.arrayContaining(["case_submitted", "case_assigned", "contract_proposed", "contract_signed", "stage_changed"]),
     );
     expect(await as(db, U.citizenB, `select * from public.audit_log`)).toHaveLength(0);
     expect(await asErr(db, U.citizenA, `insert into public.audit_log(action) values ('fake')`)).toMatch(/permission denied/);

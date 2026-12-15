@@ -61,3 +61,15 @@ export async function asErr(db: Db, userId: string | null, sql: string, params: 
     return (e as Error).message;
   }
 }
+
+/**
+ * Pre-2026-12-16 behaviour for older tests: first application is assigned at once
+ * (case_auto_assign) and every office has accepted the current partner terms.
+ * Call after the offices exist.
+ */
+export async function legacyFirstCome(db: Db) {
+  await db.exec(`
+    update public.app_settings set value = 'true' where key = 'case_auto_assign';
+    update public.offices set partner_terms_version = (select value #>> '{}' from public.app_settings where key = 'partner_terms_version');
+  `);
+}

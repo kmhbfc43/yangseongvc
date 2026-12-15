@@ -11,14 +11,17 @@ export async function GET() {
     const me = await getMe(sb);
     if (!me.user) throw new Error("auth_required");
     if (me.role !== "admin") throw new Error("admin_only");
-    const [settings, offices, cases] = await Promise.all([
+    const [settings, offices, cases, applications] = await Promise.all([
       sb.from("app_settings").select("key, value, description, updated_at").order("key"),
-      sb.from("offices").select("id, name, representative_name, architect_license_no, office_reg_no, address, phone, service_sigungu, status, dispatch_enabled, created_at").order("created_at", { ascending: false }),
+      sb.from("offices").select("id, name, representative_name, architect_license_no, office_reg_no, address, phone, service_sigungu, intro, status, dispatch_enabled, is_operator, partner_terms_version, partner_terms_accepted_at, created_at").order("created_at", { ascending: false }),
       sb.from("cases")
-        .select("id, case_no, stage, address, sido, sigungu, building_type, violation_summary, est_violation_area, completed_by_cutoff, intake, locked, submitted_anonymously, created_at, updated_at, office_id, offices(name), case_contacts(owner_name, owner_phone)")
+        .select("id, case_no, stage, address, sido, sigungu, building_type, violation_summary, est_violation_area, completed_by_cutoff, intake, locked, submitted_anonymously, created_at, updated_at, office_id, offices(name), case_contacts(owner_name, owner_phone), contracts(citizen_signed_at)")
         .order("created_at", { ascending: false })
         .limit(500),
+      sb.from("case_applications")
+        .select("id, case_id, office_id, note, est_fee_krw, earliest_visit, status, created_at")
+        .eq("status", "pending").order("created_at"),
     ]);
-    return ok({ settings: unwrap(settings), offices: unwrap(offices), cases: unwrap(cases) });
+    return ok({ settings: unwrap(settings), offices: unwrap(offices), cases: unwrap(cases), applications: unwrap(applications) });
   } catch (e) { return fail(e); }
 }

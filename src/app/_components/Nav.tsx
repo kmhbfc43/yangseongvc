@@ -15,7 +15,7 @@ export default async function Nav() {
         <div className="links">
           <Link href="/check">1분 자가진단</Link>
           <Link href="/my">내 접수</Link>
-          {me.user && <Link href="/office">건축사</Link>}
+          {me.user && <Link href="/partner">건축사</Link>}
           {me.role === "admin" && <Link href="/admin">관리</Link>}
           {me.user && (
             <form action="/auth/signout" method="post" className="inline">

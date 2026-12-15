@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { as, asErr, freshDb, type Db } from "./harness";
+import { as, asErr, freshDb, type Db, legacyFirstCome } from "./harness";
 
 const U = {
   citizen: "00000000-0000-0000-0000-00000000000c",
@@ -18,6 +18,7 @@ beforeAll(async () => {
   await db.exec(`select set_config('app.bypass_guard','on',false); update public.profiles set role='admin' where id='${U.admin}'; select set_config('app.bypass_guard','',false);`);
   officeX = (await as<{ id: string }>(db, U.archX, `select public.register_office('알파','김','1','R-1','서울','02','{마포구}') as id`))[0]!.id;
   await as(db, U.admin, `select public.admin_review_office($1,'approved',true)`, [officeX]);
+  await legacyFirstCome(db);
 });
 
 describe("쿠키(토큰) 민원인", () => {
@@ -110,7 +111,7 @@ describe("건축사사무소 승인 방식 전환", () => {
     const user = "00000000-0000-0000-0000-0000000000b4";
     await db.query(`insert into auth.users (id) values ($1)`, [user]);
     const id = (await as<{ id: string }>(db, user, `select public.register_office('델타','최','4','R-4','서울','02','{}') as id`))[0]!.id;
-    expect(await asErr(db, user, `update public.offices set status='approved' where id=$1`, [id])).toMatch(/office_status_change_forbidden/);
+    expect(await asErr(db, user, `update public.offices set status='approved' where id=$1`, [id])).toMatch(/office_status_change_forbidden|permission denied/);
   });
 });
 
