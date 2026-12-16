@@ -28,4 +28,5 @@ export async function middleware(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };
+// 지도 타일은 로그인 확인이 필요 없고 수가 많으므로 제외
+export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|api/map-tile|og.png).*)"] };

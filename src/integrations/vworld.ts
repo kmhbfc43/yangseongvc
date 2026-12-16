@@ -93,3 +93,51 @@ export async function fetchLandCharacteristics(pnu: string, year: number, key?: 
     year: num(r.stdrYear),
   }));
 }
+
+/* ── 연속지적도 필지 경계 (2D 데이터 API, LP_PA_CBND_BUBUN) ─────────────────────── */
+
+export interface ParcelShape {
+  /** [lat, lng] 바깥 고리들 (멀티폴리곤이면 여러 개) */
+  rings: [number, number][][];
+  center: [number, number];
+  jibun: string | null;
+}
+
+/**
+ * PNU 한 필지의 경계를 WGS84(EPSG:4326)로 받아 옵니다. 없으면 null.
+ * 응답: { response: { status: "OK" | "NOT_FOUND" | "ERROR", result: { featureCollection: GeoJSON } } }
+ */
+export async function fetchParcelShape(pnu: string, key?: string, domain?: string, opts: HttpOptions = {}): Promise<ParcelShape | null> {
+  if (!key) throw new SourceError("not_configured", SOURCE, "VWORLD_API_KEY missing");
+  const url = `https://api.vworld.kr/req/data?${qs({
+    service: "data", request: "GetFeature", data: "LP_PA_CBND_BUBUN", key, domain,
+    attrFilter: `pnu:=:${pnu}`, geometry: "true", attribute: "true", crs: "EPSG:4326", format: "json", size: 1,
+  })}`;
+  const data = parseJson(`${SOURCE}.cadastral`, await getText(`${SOURCE}.cadastral`, url, opts)) as {
+    response?: { status?: string; error?: { code?: string; text?: string };
+      result?: { featureCollection?: { features?: { geometry?: { type?: string; coordinates?: unknown }; properties?: Record<string, unknown> }[] } } };
+  };
+  const r = data.response;
+  if (!r || r.status === "NOT_FOUND") return null;
+  if (r.status !== "OK") {
+    const msg = `${r.error?.code ?? r.status} ${r.error?.text ?? ""}`;
+    throw new SourceError(/KEY|AUTH/i.test(msg) ? "auth" : "http", `${SOURCE}.cadastral`, msg);
+  }
+  return parcelShapeFromGeoJson(r.result?.featureCollection?.features?.[0]);
+}
+
+/** GeoJSON Polygon/MultiPolygon (경도, 위도) → Leaflet 순서 [위도, 경도] 바깥 고리 */
+export function parcelShapeFromGeoJson(f?: { geometry?: { type?: string; coordinates?: unknown }; properties?: Record<string, unknown> }): ParcelShape | null {
+  const g = f?.geometry;
+  if (!g?.coordinates) return null;
+  const polys = (g.type === "MultiPolygon" ? g.coordinates : g.type === "Polygon" ? [g.coordinates] : []) as number[][][][];
+  const rings = polys
+    .map((p) => (p[0] ?? []).filter((c) => Array.isArray(c) && c.length >= 2).map((c) => [Number(c[1]), Number(c[0])] as [number, number]))
+    .filter((ring) => ring.length >= 3 && ring.every(([la, ln]) => Number.isFinite(la) && Number.isFinite(ln)));
+  if (!rings.length) return null;
+  const pts = rings.flat();
+  const lat = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+  const lng = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  const props = f?.properties ?? {};
+  return { rings, center: [lat, lng], jibun: typeof props.jibun === "string" ? props.jibun : typeof props.addr === "string" ? props.addr : null };
+}

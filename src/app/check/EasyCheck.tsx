@@ -6,6 +6,7 @@ import {
   type EasyAnswers, type EasyArea, type EasyBuilding, type EasyPaid, type EasySize, type EasyViolation, type YNU,
 } from "@/domain/easyCheck";
 import ApplyForm from "../_components/ApplyForm";
+import ParcelMap from "../_components/ParcelMap";
 import { api } from "../_components/api";
 import { Picto } from "../_components/Pictos";
 
@@ -180,7 +181,7 @@ export default function EasyCheck() {
       building: null, mainPurpose: null, floorArea: null, useApprovalDate: null, zones: [], noRegister: false };
     setReg(base); setFound(null);
     setAnswered((s) => new Set(s).add("address"));
-    next();
+    // 다음으로 바로 넘기지 않고 지도에서 건물이 맞는지 확인하게 함
     try {
       const r = await api<LookupRes>("/api/lookup", { body: { parcel: f.parcel } });
       const field = (k: string) => r.prefill.fields.find((x) => x.key === k)?.value;
@@ -245,6 +246,7 @@ export default function EasyCheck() {
         {reg && (
           <section className="card">
             <h2>우리 건물</h2>
+            {reg.parcel.pnu && <ParcelMap key={`r-${reg.parcel.pnu}`} pnu={reg.parcel.pnu} address={reg.roadAddr} height={220} />}
             <dl className="facts">
               <dt>주소</dt><dd>{reg.roadAddr}<div className="small muted">지번 {reg.jibunAddr}</div></dd>
               {reg.status === "ok" && reg.mainPurpose && <><dt>건축물대장 용도</dt><dd>{reg.mainPurpose}</dd></>}
@@ -310,7 +312,10 @@ export default function EasyCheck() {
             ))}
           </div>
         )}
-        {reg && !found && <p className="help">선택한 주소: <strong>{reg.roadAddr}</strong> (지번 {reg.jibunAddr})</p>}
+        {reg && !found && (<>
+          <p className="help">선택한 주소: <strong>{reg.roadAddr}</strong> (지번 {reg.jibunAddr})<br />노란 선 안이 이 지번의 땅입니다. 우리 건물이 맞으면 다음을 누르세요.</p>
+          {reg.parcel.pnu && <ParcelMap key={reg.parcel.pnu} pnu={reg.parcel.pnu} address={reg.roadAddr} height={260} />}
+        </>)}
       </>)}
 
       {step === "violations" && (<>

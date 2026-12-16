@@ -8,6 +8,7 @@ import SelfCheck from "../../../_components/SelfCheck";
 import { formFromInputs, parseForm, type FormState } from "../../../_components/selfCheckForm";
 import { StageBar, StagePill } from "../../../_components/StageBar";
 import CaseFiles, { type CaseFile } from "./CaseFiles";
+import ParcelMap from "../../../_components/ParcelMap";
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 interface Detail {
@@ -169,6 +170,7 @@ export default function CaseWorkspace({ id }: { id: string }) {
         <div className="case" style={{ border: 0, padding: 0, margin: 0 }}>
           <div className="top"><h2 style={{ margin: 0 }}>{c.case_no}</h2><span><StagePill stage={c.stage} />{c.locked && <span className="pill bad">잠금</span>}</span></div>
           <div className="addr">{c.address}</div>
+          {typeof c.pnu === "string" && /^\d{19}$/.test(c.pnu) && <ParcelMap pnu={c.pnu} address={c.address} height={300} />}
           <StageBar stage={c.stage} />
         </div>
         <dl className="kv" style={{ marginTop: 10 }}>

@@ -4,6 +4,7 @@ import type { Prefill, SourceStatus } from "@/domain/registry";
 import type { BuildingType, EligibilityResult, ExclusionZone } from "@/domain/eligibility";
 import type { CaseEstimate, Line } from "@/domain/fees";
 import ApplyForm from "./ApplyForm";
+import ParcelMap from "./ParcelMap";
 import { newViolation, type FormState, type Kind, type Unit, type Violation, type YNU, type ZoneRow } from "./selfCheckForm";
 
 /* ───────────────────────── types & labels ───────────────────────── */
@@ -370,6 +371,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
         <section className="card">
           <h2>건축물 정보</h2>
           <p className="sub">{picked?.candidate.roadAddr} · 지번 {picked?.candidate.jibunAddr}</p>
+          {picked?.parcel.pnu && <ParcelMap key={picked.parcel.pnu} pnu={picked.parcel.pnu} address={picked.candidate.roadAddr} height={260} />}
           {busy && <p>건축물대장·토지 정보를 불러오는 중입니다… (5~10초)</p>}
           {lookup && forms && (
             <>
