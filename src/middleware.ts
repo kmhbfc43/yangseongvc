@@ -1,13 +1,18 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { SITE_URL } from "@/seo";
+
+/** 예전 주소. 이 주소로 들어오면 대표 주소(NEXT_PUBLIC_SITE_URL)로 영구 이동합니다. */
+const OLD_HOSTS = ["yangseongvc.vercel.app"];
 
 // Keeps the Supabase auth session fresh on every request.
 // Skipped when Supabase isn't configured yet, so a first deploy (address search only) still works.
 export async function middleware(request: NextRequest) {
-  // 도메인 연결 후: 예전 vercel.app 주소로 들어오면 새 도메인으로 영구 이동 (CANONICAL_HOST 예: xn--yk3bv0txji.kr)
-  const canonical = process.env.CANONICAL_HOST;
-  if (canonical && request.headers.get("host") === "yangseongvc.vercel.app") {
-    const to = new URL(request.nextUrl.pathname + request.nextUrl.search, `https://${canonical}`);
+  // 대표 주소는 NEXT_PUBLIC_SITE_URL 하나로 정합니다 (canonical·sitemap·robots·공유 미리보기·이 이동 모두 같은 값).
+  // 값이 vercel.app 그대로면 이동하지 않습니다.
+  const host = request.headers.get("host");
+  if (host && host !== SITE_URL.host && OLD_HOSTS.includes(host)) {
+    const to = new URL(request.nextUrl.pathname + request.nextUrl.search, SITE_URL.origin);
     return NextResponse.redirect(to, 308);
   }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
