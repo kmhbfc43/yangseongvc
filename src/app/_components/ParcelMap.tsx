@@ -13,7 +13,7 @@ type Layer = "base" | "sat";
 export default function ParcelMap({ pnu, address, height = 240, initialLayer = "sat" }: { pnu: string; address?: string; height?: number; initialLayer?: Layer }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<LMap | null>(null);
-  const tiles = useRef<{ base?: TileLayer; sat?: TileLayer; hybrid?: TileLayer }>({});
+  const tiles = useRef<{ base?: TileLayer; sat?: TileLayer }>({});
   const [layer, setLayer] = useState<Layer>(initialLayer);
   const [state, setState] = useState<"loading" | "ok" | "none" | "error">("loading");
   const [center, setCenter] = useState<[number, number] | null>(null);
@@ -23,18 +23,22 @@ export default function ParcelMap({ pnu, address, height = 240, initialLayer = "
     setState("loading");
     (async () => {
       try {
-        const res = await fetch(`/api/parcel/${pnu}`);
-        const json = (await res.json()) as { ok: boolean; data?: Shape | null };
+        // 경계 조회와 지도 라이브러리 불러오기를 동시에
+        const [json, mod] = await Promise.all([
+          fetch(`/api/parcel/${pnu}`).then((r) => r.json() as Promise<{ ok: boolean; data?: Shape | null }>),
+          import("leaflet"),
+        ]);
         if (cancelled) return;
         if (!json.ok) { setState("error"); return; }
         if (!json.data) { setState("none"); return; }
         const shape = json.data;
-        const L = (await import("leaflet")).default;
+        const L = mod.default;
         if (cancelled || !box.current) return;
         map.current?.remove();
         const m = L.map(box.current, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, minZoom: 7, maxZoom: 19 });
-        const mk = (l: string) => L.tileLayer(`/api/map-tile/${l}/{z}/{y}/{x}`, { maxZoom: 19, minZoom: 7, attribution: "© VWorld 국토교통부" });
-        tiles.current = { base: mk("base"), sat: mk("sat"), hybrid: mk("hybrid") };
+        // 화면 밖 타일을 적게 받아 첫 화면을 빨리 채움
+        const mk = (l: string) => L.tileLayer(`/api/map-tile/${l}/{z}/{y}/{x}`, { maxZoom: 19, minZoom: 7, keepBuffer: 1, attribution: "© VWorld 국토교통부" });
+        tiles.current = { base: mk("base"), sat: mk("sat") };
         const poly = L.polygon(shape.rings, { color: "#f4ce4b", weight: 3, fillColor: "#f4ce4b", fillOpacity: 0.18 }).addTo(m);
         m.fitBounds(poly.getBounds(), { maxZoom: 18, padding: [36, 36] });
         map.current = m;
@@ -45,12 +49,12 @@ export default function ParcelMap({ pnu, address, height = 240, initialLayer = "
     return () => { cancelled = true; map.current?.remove(); map.current = null; };
   }, [pnu]);
 
-  // 일반 지도 ↔ 위성(+지명) 전환
+  // 일반 지도 ↔ 위성 전환
   useEffect(() => {
     const m = map.current, t = tiles.current;
-    if (!m || state !== "ok" || !t.base || !t.sat || !t.hybrid) return;
-    [t.base, t.sat, t.hybrid].forEach((x) => m.removeLayer(x));
-    if (layer === "base") t.base.addTo(m); else { t.sat.addTo(m); t.hybrid.addTo(m); }
+    if (!m || state !== "ok" || !t.base || !t.sat) return;
+    [t.base, t.sat].forEach((x) => m.removeLayer(x));
+    (layer === "base" ? t.base : t.sat).addTo(m);
   }, [layer, state]);
 
   const q = encodeURIComponent(address ?? "");

@@ -2,8 +2,10 @@
  * 행정안전부 도로명주소 검색 API (business.juso.go.kr)
  * Address text → candidates → parcel codes used by every other source.
  */
+import { cleanAddressQuery } from "@/addressQuery";
 import { asArray, getText, parseJson, qs, SourceError, str, type HttpOptions } from "./http";
 
+export { cleanAddressQuery };
 const SOURCE = "juso";
 const ENDPOINT = "https://business.juso.go.kr/addrlink/addrLinkApi.do";
 
@@ -45,8 +47,8 @@ export interface Parcel {
 
 export async function searchAddress(keyword: string, key: string | undefined, opts: HttpOptions = {}): Promise<AddressCandidate[]> {
   if (!key) throw new SourceError("not_configured", SOURCE, "JUSO_API_KEY missing");
-  const q = keyword.trim();
-  if (q.length < 2) return [];
+  const q = cleanAddressQuery(keyword);
+  if (!q) return [];
   const url = `${ENDPOINT}?${qs({ confmKey: key, currentPage: 1, countPerPage: 10, keyword: q, resultType: "json" })}`;
   const data = parseJson(SOURCE, await getText(SOURCE, url, opts)) as {
     results?: { common?: { errorCode?: string; errorMessage?: string }; juso?: unknown };

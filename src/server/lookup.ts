@@ -24,7 +24,8 @@ export interface LookupOptions extends HttpOptions {
 }
 
 export async function findAddress(keyword: string, env: IntegrationEnv, opts: LookupOptions = {}) {
-  const list = await searchAddress(keyword, env.JUSO_API_KEY, opts);
+  // 검색은 사람이 기다리므로 짧게: 5초, 재시도 1번
+  const list = await searchAddress(keyword, env.JUSO_API_KEY, { timeoutMs: 5000, retries: 1, ...opts });
   return list.map((c) => ({ candidate: c, parcel: toParcel(c) }));
 }
 

@@ -115,3 +115,48 @@ describe("증축 비율 범위와 허가 없이 지은 건물 (2026-12-16)", () 
     expect(r.documents.join(" ")).not.toMatch(/정부24/);
   });
 });
+
+describe("QA 피드백 (2026-12-16)", () => {
+  const ngs: EasyAnswers = { ...base, building: "ngs_building", size: "s660", residentialHalf: "yes", violations: ["ngs_housing"] };
+  it("상가주택 결과에 '다가구주택'이라고 쓰지 않음", () => {
+    for (const x of [ngs, { ...ngs, residentialHalf: "no" as const }, { ...ngs, size: "over" as const }]) {
+      const text = easyCheck(x, AS_OF).reasons.map((r) => r.text).join(" ");
+      expect(text).not.toMatch(/다가구주택/);
+      expect(text).toMatch(/상가주택|상가/);
+    }
+  });
+  it("대상 아님이면 안 맞는 이유가 맨 위, 비용은 계산하지 않음", () => {
+    for (const x of [{ ...base, building: "villa" as const, size: "over" as const }, { ...base, building: "multi_household" as const, size: "over" as const }, { ...ngs, residentialHalf: "no" as const }]) {
+      const r = easyCheck(x, AS_OF);
+      expect(r.verdict).toBe("unlikely");
+      expect(r.reasons[0]!.tone).toBe("no");
+      expect(r.cost).toBeNull();
+    }
+  });
+  it("건축물대장상 아파트·연립주택은 빌라를 골라도 대상 아님", () => {
+    for (const registeredAs of ["apartment", "row_house"] as const) {
+      const r = easyCheck({ ...base, building: "villa", size: "s60", registeredAs }, AS_OF);
+      expect(r.verdict).toBe("unlikely");
+      expect(r.reasons[0]!.text).toMatch(registeredAs === "apartment" ? /아파트/ : /연립주택/);
+      expect(r.cost).toBeNull();
+    }
+  });
+  it("단독주택인데 '상가에 사람이 삶'을 고르면 확인 필요", () => {
+    const r = easyCheck({ ...base, building: "detached", size: "s165", residentialHalf: "yes", violations: ["ngs_housing"] }, AS_OF);
+    expect(r.verdict).toBe("check");
+    expect(r.reasons.some((x) => /상가로 등록/.test(x.text))).toBe(true);
+  });
+  it("옥상 + 잘 모르겠음: 옥상으로 금액 계산, 나머지는 확인 안내", () => {
+    const both = easyCheck({ ...base, violations: ["rooftop", "unknown"] }, AS_OF);
+    const only = easyCheck({ ...base, violations: ["rooftop"] }, AS_OF);
+    expect(both.cost).toEqual(only.cost);
+    expect(both.notes.some((n) => /다른 위반이 더 있는지/.test(n))).toBe(true);
+  });
+  it("이행강제금 5회 이상이면 과태료 0원 안내", () => {
+    const r = easyCheck({ ...base, paid: "5plus" }, AS_OF);
+    expect(r.cost!.fine.high).toBe(0);
+    expect(r.fineZero).toBe("all");
+    expect(easyCheck({ ...base, paid: "unknown" }, AS_OF).fineZero).toBe("low");
+    expect(easyCheck({ ...base, paid: "never" }, AS_OF).fineZero).toBeNull();
+  });
+});

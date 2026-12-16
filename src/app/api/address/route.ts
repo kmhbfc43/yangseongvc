@@ -12,6 +12,9 @@ export async function GET(req: Request) {
     const q = new URL(req.url).searchParams.get("q") ?? "";
     if (q.trim().length < 2 || q.length > 100) return ok([]);
     enforce(req, "address", 60);
-    return ok(await findAddress(q, integrationEnv()));
+    const res = ok(await findAddress(q, integrationEnv()));
+    // 같은 검색어는 하루 동안 CDN에서 바로 응답
+    res.headers.set("Cache-Control", "public, max-age=300, s-maxage=86400");
+    return res;
   } catch (e) { return fail(e); }
 }

@@ -1,3 +1,4 @@
+import { normalizePhone } from "@/phone";
 import { z } from "zod";
 
 const area = z.number().finite().nonnegative().max(10_000);
@@ -33,7 +34,7 @@ export const SubmitCaseSchema = z.object({
   completedByCutoff: yesNoUnknown.default("unknown"),
   note: z.string().trim().max(2000).optional(),
   ownerName: z.string().trim().min(1).max(50),
-  ownerPhone: z.string().trim().regex(/^0\d{1,2}-?\d{3,4}-?\d{4}$/, "전화번호 형식"),
+  ownerPhone: z.string().max(30).transform((v, ctx) => normalizePhone(v) ?? (ctx.addIssue({ code: "custom", message: "전화번호 형식" }), z.NEVER)),
   consentPrivacy: z.literal(true),
   consentThirdParty: z.literal(true),
   /** 자가진단 입력값 (선택). 서버가 다시 계산해 사건 접수 기록(intake)에 함께 저장 — 건축사 상담용 */

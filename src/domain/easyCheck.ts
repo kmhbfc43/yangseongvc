@@ -25,6 +25,8 @@ export interface EasyAnswers {
   residentialHalf: YNU;
   area: EasyArea;
   paid: EasyPaid;
+  /** 주소로 불러온 건축물대장 주용도가 이번 특별법 대상이 아닌 공동주택일 때 (아파트·연립주택) */
+  registeredAs?: "apartment" | "row_house" | null;
 }
 
 export const VIOLATION_LABEL: Record<EasyViolation, string> = {
@@ -56,6 +58,8 @@ export interface EasyReason { tone: "ok" | "check" | "no"; text: string }
 export interface EasyRange { low: number; high: number }
 export interface EasyResult {
   verdict: EasyVerdict;
+  /** 과태료가 0원이 되는 경우의 안내 (이미 낸 이행강제금이 5회분 이상) */
+  fineZero: "all" | "low" | null;
   reasons: EasyReason[];
   /** 과태료 + 취득세 등 법정 비용 범위. 넓이를 모르면 null */
   cost: { total: EasyRange; fine: EasyRange; tax: EasyRange } | null;
@@ -74,6 +78,7 @@ const createsFloor = (v: EasyViolation) => v === "rooftop" || v === "balcony" ||
  */
 export type FloorRate = "unreported" | "unpermitted";
 const isNgs = (a: EasyAnswers) => a.building === "ngs_building" || a.violations.includes("ngs_housing");
+const BUILDING_NAME: Record<EasyBuilding, string> = { villa: "다세대주택(빌라)", detached: "단독주택", multi_household: "다가구주택", ngs_building: "상가주택", unknown: "건물" };
 
 function engineBuildingType(b: EasyBuilding): BuildingType {
   // 근생 건물은 주택 유형이 정해지지 않았으므로 면적 기준이 가장 넓은 다가구로 판단 (건축사가 확정)
@@ -136,42 +141,63 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
   let verdict: EasyVerdict = res.verdict === "eligible" ? "likely" : res.verdict === "ineligible" ? "unlikely" : "check";
   const code = (c: string) => res.findings.find((f) => f.code === c);
 
+  // 아파트·연립주택은 이번 특별법 대상이 아님 (공동주택 중 다세대주택만, 제3조 제1항 제1호)
+  if (a.registeredAs) {
+    const name = a.registeredAs === "apartment" ? "아파트" : "연립주택";
+    reasons.push({ tone: "no", text: `건축물대장에 「${name}」로 되어 있습니다. 이번 특별법은 단독·다가구·다세대주택과 집으로 쓰는 근린생활시설만 대상이고, ${name}는 대상이 아닙니다.` });
+    verdict = "unlikely";
+  }
+
   // 완공 시점
   if (code("cutoff")?.verdict === "ineligible") reasons.push({ tone: "no", text: "2024년 이후에 짓거나 고친 부분은 이번 특별법 대상이 아닙니다." });
   else if (a.completed === "unknown") reasons.push({ tone: "check", text: "2023년 12월 31일 이전에 지금 모습이었는지 확인이 필요합니다. 항공사진·로드뷰 촬영일로 확인할 수 있습니다." });
-  else reasons.push({ tone: "ok", text: "2023년 말 이전에 완공된 건물은 대상이 될 수 있습니다." });
+  else reasons.push({ tone: "ok", text: "2023년 말 이전에 지금 모습이었으므로 시기 기준은 맞습니다." });
 
-  // 건물 종류·크기
+  const toCheck = () => { if (verdict === "likely") verdict = "check"; };
+
+  // 건물 종류·크기 — 고른 건물 종류의 이름과 기준으로 안내
   if (a.building === "unknown") {
-    verdict = verdict === "unlikely" ? verdict : "check";
+    toCheck();
     reasons.push({ tone: "check", text: "건물 종류에 따라 면적 기준이 다릅니다. 건축물대장으로 확인해 드립니다." });
   } else if (a.building === "villa") {
-    if (a.size === "over") reasons.push({ tone: "no", text: "다세대(빌라)는 위반 부분을 포함한 세대 전용면적이 85㎡ 이하여야 합니다. 넘는 세대는 대상이 아닙니다." });
-    else if (a.size === "unknown") { reasons.push({ tone: "check", text: "다세대(빌라)는 세대 전용면적 85㎡(약 25평) 이하가 대상입니다. 면적 확인이 필요합니다." }); if (verdict === "likely") verdict = "check"; }
-    else reasons.push({ tone: "ok", text: "세대 전용면적 85㎡ 이하 다세대주택은 대상입니다." });
+    if (a.size === "over") reasons.push({ tone: "no", text: "다세대주택(빌라)은 위반 부분을 포함한 세대 전용면적이 85㎡ 이하여야 합니다. 넘는 세대는 대상이 아닙니다." });
+    else if (a.size === "unknown") { toCheck(); reasons.push({ tone: "check", text: "다세대주택(빌라)은 세대 전용면적 85㎡(약 25평) 이하가 대상입니다. 면적 확인이 필요합니다." }); }
+    else reasons.push({ tone: "ok", text: "다세대주택(빌라) 세대 전용면적 85㎡ 이하 기준에 맞습니다." });
   } else if (a.building === "detached") {
     if (a.size === "over") reasons.push({ tone: "no", text: "단독주택은 연면적 165㎡(조례로 최대 330㎡) 이하가 대상입니다." });
     else if (a.size === "s330") reasons.push({ tone: "check", text: "165㎡를 넘는 단독주택은 지자체 조례가 기준을 넓혔는지(최대 330㎡) 확인이 필요합니다." });
-    else if (a.size === "unknown") { reasons.push({ tone: "check", text: "단독주택은 연면적 165㎡(약 50평) 이하가 기본 기준입니다. 면적 확인이 필요합니다." }); if (verdict === "likely") verdict = "check"; }
-    else reasons.push({ tone: "ok", text: "연면적 165㎡ 이하 단독주택은 대상입니다." });
+    else if (a.size === "unknown") { toCheck(); reasons.push({ tone: "check", text: "단독주택은 연면적 165㎡(약 50평) 이하가 기본 기준입니다. 면적 확인이 필요합니다." }); }
+    else reasons.push({ tone: "ok", text: "단독주택 연면적 165㎡ 이하 기준에 맞습니다." });
+  } else if (a.building === "multi_household") {
+    if (a.size === "over") reasons.push({ tone: "no", text: "다가구주택은 연면적 660㎡(약 200평) 이하가 대상입니다." });
+    else if (a.size === "unknown") { toCheck(); reasons.push({ tone: "check", text: "다가구주택은 연면적 660㎡(약 200평) 이하가 대상입니다. 면적 확인이 필요합니다." }); }
+    else reasons.push({ tone: "ok", text: "다가구주택 연면적 660㎡ 이하 기준에 맞습니다." });
   } else {
-    if (a.size === "over") reasons.push({ tone: "no", text: "다가구·근생 건물은 연면적 660㎡(약 200평) 이하가 대상입니다." });
-    else if (a.size === "unknown") { reasons.push({ tone: "check", text: "다가구주택은 연면적 660㎡(약 200평) 이하가 대상입니다. 면적 확인이 필요합니다." }); if (verdict === "likely") verdict = "check"; }
-    else reasons.push({ tone: "ok", text: "연면적 660㎡ 이하 다가구주택은 대상입니다." });
+    if (a.size === "over") reasons.push({ tone: "no", text: "상가주택은 집으로 쓰는 형태에 따라 면적 기준이 다르고, 가장 넓은 기준도 연면적 660㎡(약 200평) 이하입니다." });
+    else if (a.size === "unknown") { toCheck(); reasons.push({ tone: "check", text: "상가주택은 연면적 660㎡(약 200평) 이하인지 확인이 필요합니다." }); }
+    else reasons.push({ tone: "ok", text: "연면적 660㎡ 이하로 상가주택의 가장 넓은 면적 기준에는 맞습니다. 집으로 쓰는 형태에 따른 정확한 기준은 건축사가 확인합니다." });
   }
 
   // 근생 → 주택
   if (isNgs(a)) {
     if (a.residentialHalf === "no") reasons.push({ tone: "no", text: "건물 연면적의 절반 이상을 집으로 써야 대상입니다." });
-    else if (a.residentialHalf === "unknown") { reasons.push({ tone: "check", text: "건물의 절반 이상을 집으로 쓰는지 확인이 필요합니다." }); if (verdict === "likely") verdict = "check"; }
-    else reasons.push({ tone: "ok", text: "상가로 허가받았어도 2023년 이전부터 집으로 썼다면 대상이 될 수 있습니다." });
+    else if (a.residentialHalf === "unknown") { toCheck(); reasons.push({ tone: "check", text: "건물의 절반 이상을 집으로 쓰는지 확인이 필요합니다." }); }
+    else reasons.push({ tone: "ok", text: "상가로 허가받은 부분도 2023년 이전부터 집으로 썼다면 대상이 될 수 있습니다." });
     notes.push("상가를 집으로 쓰는 경우 피난·방화·소방 기준을 맞춰야 하고, 주차장 설치(또는 설치비 납부) 대상이 될 수 있습니다.");
+  }
+  // 주택으로 등록된 건물인데 '상가에 사람이 삶'을 고른 경우: 상가 부분이 따로 있는지 대장으로 확인해야 함
+  if (a.violations.includes("ngs_housing") && a.building !== "ngs_building" && a.building !== "unknown") {
+    toCheck();
+    reasons.push({ tone: "check", text: `${BUILDING_NAME[a.building]}으로 고르셨는데, 상가(근린생활시설)를 집으로 쓴다고 하셨습니다. 건물 일부가 상가로 등록되어 있는지 건축물대장으로 확인해야 합니다.` });
   }
   if (a.violations.includes("split_units") && !isNgs(a))
     notes.push("방을 나눠 세대를 늘린 경우 주차장 설치(또는 설치비 납부) 대상이 될 수 있습니다. 지자체 조례로 완화되기도 합니다.");
-  if (a.violations.length === 0 || (a.violations.length === 1 && a.violations[0] === "unknown")) {
+  const known = a.violations.filter((v) => v !== "unknown");
+  if (known.length === 0) {
     reasons.push({ tone: "check", text: "어떤 부분이 위반인지는 건축물대장과 현장을 보고 건축사가 확인합니다." });
-    if (verdict === "likely") verdict = "check";
+    toCheck();
+  } else if (a.violations.includes("unknown")) {
+    notes.push("고르신 것 말고 다른 위반이 더 있는지는 건축사가 현장에서 확인합니다. 금액은 고르신 부분만으로 계산했습니다.");
   }
 
   if (a.violations.includes("whole_building")) {
@@ -180,12 +206,13 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
   }
   notes.push("개발제한구역·정비구역 같은 제외 구역, 대지 권리, 건물 앞 도로는 상담 때 건축사가 확인합니다.");
   if (a.paid === "unknown") notes.push("이미 낸 이행강제금은 과태료에서 빠집니다. 고지서나 납부 영수증을 찾아 두세요.");
-  if (a.paid === "5plus") notes.push("이행강제금을 5번 이상 냈다면 과태료가 없을 수 있습니다 (이미 낸 금액이 차감됨).");
 
   // 금액 범위
   let cost: EasyResult["cost"] = null;
   let estimateMid: CaseEstimateInput | null = null;
-  if (a.area !== "unknown" && a.violations.length > 0 && !(a.violations.length === 1 && a.violations[0] === "unknown")) {
+  let fineZero: EasyResult["fineZero"] = null;
+  // 대상이 아니면 이 특별법의 과태료 계산은 의미가 없음 (결과 화면에서 다른 안내)
+  if (verdict !== "unlikely" && a.area !== "unknown" && known.length > 0) {
     const [lo, hi] = AREA_RANGE[a.area];
     const smallKnown = a.building === "villa" && a.size === "s60";
     const smallPossible = a.building === "villa" && (a.size === "s60" || a.size === "unknown");
@@ -202,6 +229,8 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
       fine: { low: low.fine.total, high: high.fine.total },
       tax: { low: low.tax.total, high: high.tax.total },
     };
+    if (high.fine.total === 0) fineZero = "all";
+    else if (low.fine.total === 0) fineZero = "low";
     if (a.violations.some(createsFloor))
       notes.push("허가가 필요했던 증축·건축이면 1회분 비율이 100%, 신고만 하면 됐던 작은 증축이면 70%입니다. 범위의 낮은 쪽이 70%이고, 어느 쪽인지는 건축사가 확인합니다.");
     if (smallKnown) notes.push("60㎡ 이하 세대라서 이행강제금을 최대 감경(절반)으로 계산했습니다. 지자체 조례에 따라 덜 줄어 금액이 높아질 수 있습니다.");
@@ -219,7 +248,10 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
     ...(isNgs(a) ? ["2023년 이전부터 집으로 썼다는 자료: 전입 기록, 임대차 계약서, 공과금 고지서"] : []),
   ];
 
-  return { verdict, reasons, cost, notes, documents, engine: { eligibility: elig, estimate: estimateMid } };
+  // 안 맞는 것부터 보여 줌 (대상 아님 결과 위에 '맞습니다'가 먼저 나오지 않도록)
+  const order = { no: 0, check: 1, ok: 2 } as const;
+  reasons.sort((x, y) => order[x.tone] - order[y.tone]);
+  return { verdict, fineZero, reasons, cost, notes, documents, engine: { eligibility: elig, estimate: estimateMid } };
 }
 
 export function areaLabel(a: EasyArea): string {

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   areaLabel, easyCheck, VIOLATION_LABEL,
   type EasyAnswers, type EasyArea, type EasyBuilding, type EasyPaid, type EasySize, type EasyViolation, type YNU,
@@ -8,6 +8,7 @@ import {
 import ApplyForm from "../_components/ApplyForm";
 import ParcelMap from "../_components/ParcelMap";
 import { api } from "../_components/api";
+import { cleanAddressQuery } from "@/addressQuery";
 import { Picto } from "../_components/Pictos";
 
 type StepId = "address" | "violations" | "building" | "completed" | "size" | "half" | "area" | "paid";
@@ -22,6 +23,8 @@ type Reg = {
   useApprovalDate: string | null; zones: string[];
   /** 대장 조회는 됐는데 이 지번에 건축물대장이 없음 → 건물 전체가 무허가일 수 있음 */
   noRegister: boolean;
+  /** 대장 주용도가 특별법 대상이 아닌 공동주택 */
+  registeredAs: "apartment" | "row_house" | null;
 };
 type LookupRes = {
   prefill: {
@@ -88,6 +91,13 @@ const PAID: { v: EasyPaid; t: string }[] = [
 
 const VIOLATIONS: EasyViolation[] = ["rooftop", "balcony", "piloti", "whole_building", "split_units", "ngs_housing", "unknown"];
 
+/** 진행 표시는 항상 8단계 기준 (건너뛰는 질문이 있어도 전체 수가 바뀌지 않게) */
+const ALL_STEPS: StepId[] = ["address", "violations", "building", "completed", "size", "half", "area", "paid"];
+const STORE = "easy-check-v1";
+/** Next.js 라우터가 history.state에 넣어 둔 값을 지우지 않고 우리 위치만 더함 (지우면 뒤로가기 때 페이지를 새로 불러옴) */
+const keep = (st: { easy: number; done: boolean }) => history.replaceState({ ...history.state, ...st }, "");
+type Saved = { a: EasyAnswers; answered: StepId[]; i: number; done: boolean; reg: Reg | null; ready: string[] };
+
 function stepsFor(x: EasyAnswers): StepId[] {
   const ngs = x.building === "ngs_building" || x.violations.includes("ngs_housing");
   return ["address", "violations", "building", "completed", ...(x.building !== "unknown" ? ["size" as const] : []), ...(ngs ? ["half" as const] : []), "area", "paid"];
@@ -128,20 +138,73 @@ export default function EasyCheck() {
   const [searching, setSearching] = useState(false);
   const [searchErr, setSearchErr] = useState("");
   const [reg, setReg] = useState<Reg | null>(null);
+  const [ready, setReady] = useState<Set<string>>(new Set());
+  const [restored, setRestored] = useState(false);
   const top = useRef<HTMLDivElement>(null);
+  /** 이 화면에서 쌓은 브라우저 기록 수 (이전 버튼이 기록과 같이 움직이도록) */
+  const depth = useRef(0);
+
+  // 새로고침해도 이어서: 같은 탭 안에서만 보관 (sessionStorage), 상담 신청 전에는 서버로 보내지 않음
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(STORE);
+      if (raw) {
+        const v = JSON.parse(raw) as Saved;
+        setA({ ...EMPTY, ...v.a }); setAnswered(new Set(v.answered)); setI(v.i); setDone(v.done);
+        setReg(v.reg && v.reg.status === "loading" ? { ...v.reg, status: "failed" } : v.reg);
+        setReady(new Set(v.ready));
+        // 이 기록 칸에 적힌 위치가 있으면 그게 맞음 (뒤로가기 직후의 새로고침 등)
+        const here = history.state as { easy?: number; done?: boolean } | null;
+        if (here?.easy != null) { setI(here.easy); setDone(!!here.done); } else keep({ easy: v.i, done: v.done });
+      } else keep({ easy: 0, done: false });
+    } catch { /* 저장소를 못 쓰는 브라우저는 그냥 처음부터 */ }
+    setRestored(true);
+    // 주소를 고르기 전에 지도 라이브러리를 미리 받아 둠
+    const warm = window.setTimeout(() => { void import("leaflet"); }, 1500);
+    // 브라우저 뒤로가기 = 이전 질문
+    const onPop = (e: PopStateEvent) => {
+      const st = e.state as { easy?: number; done?: boolean } | null;
+      if (st?.easy == null) return;
+      depth.current = Math.max(0, depth.current - 1);
+      setI(st.easy); setDone(!!st.done);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => { window.removeEventListener("popstate", onPop); window.clearTimeout(warm); };
+  }, []);
+  useEffect(() => {
+    if (!restored) return;
+    try {
+      const v: Saved = { a, answered: [...answered], i, done, reg, ready: [...ready] };
+      sessionStorage.setItem(STORE, JSON.stringify(v));
+    } catch { /* 저장 실패는 무시 */ }
+  }, [restored, a, answered, i, done, reg, ready]);
 
   const answeredRef = useRef(answered);
   answeredRef.current = answered;
   const steps = useMemo(() => stepsFor(a), [a]);
   const step = steps[Math.min(i, steps.length - 1)]!;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
-  const result = useMemo(() => (done ? easyCheck(a, today) : null), [done, a, today]);
+  const result = useMemo(() => (done ? easyCheck({ ...a, registeredAs: reg?.registeredAs ?? null }, today) : null), [done, a, today, reg?.registeredAs]);
 
   const scrollTop = () => top.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  const nav = (ni: number, nd: boolean) => {
+    setI(ni); setDone(nd);
+    history.pushState({ ...history.state, easy: ni, done: nd }, "");
+    depth.current += 1;
+    scrollTop();
+  };
   const goTo = (ns: StepId[], from: StepId) => {
     const at = ns.indexOf(from);
-    if (at + 1 >= ns.length) setDone(true); else setI(at + 1);
-    scrollTop();
+    if (at + 1 >= ns.length) nav(at, true); else nav(at + 1, false);
+  };
+  const back = () => {
+    if (depth.current > 0) history.back();
+    else { const ni = done ? i : Math.max(0, i - 1); setI(ni); setDone(false); keep({ easy: ni, done: false }); scrollTop(); }
+  };
+  const restart = () => {
+    setA(EMPTY); setAnswered(new Set()); setReg(null); setQ(""); setFound(null); setReady(new Set());
+    try { sessionStorage.removeItem(STORE); } catch { /* 무시 */ }
+    nav(0, false);
   };
   const next = () => goTo(steps, step);
   const choose = <K extends keyof EasyAnswers>(id: StepId, k: K, v: EasyAnswers[K]) => {
@@ -157,9 +220,8 @@ export default function EasyCheck() {
   };
   const toggleViolation = (v: EasyViolation) => {
     setA((x) => {
-      if (v === "unknown") return { ...x, violations: x.violations.includes("unknown") ? [] : ["unknown"] };
-      const rest = x.violations.filter((y) => y !== "unknown");
-      const violations = rest.includes(v) ? rest.filter((y) => y !== v) : [...rest, v];
+      // '잘 모르겠음'은 다른 선택과 같이 고를 수 있음 (= 고른 것 말고 더 있을 수 있음)
+      const violations = x.violations.includes(v) ? x.violations.filter((y) => y !== v) : [...x.violations, v];
       // 건물 전체 전용 넓이 구간을 골랐다가 '건물 전체'를 빼면 넓이를 다시 묻도록
       const bigArea = x.area === "a165" || x.area === "a330";
       return { ...x, violations, ...(bigArea && !violations.includes("whole_building") ? { area: "unknown" as EasyArea } : {}) };
@@ -169,7 +231,9 @@ export default function EasyCheck() {
   async function search(e: React.FormEvent) {
     e.preventDefault();
     if (q.trim().length < 2) return;
-    setSearching(true); setSearchErr(""); setFound(null);
+    setSearchErr("");
+    if (!cleanAddressQuery(q)) { setFound([]); return; }
+    setSearching(true); setFound(null);
     try { setFound(await api<Found[]>(`/api/address?q=${encodeURIComponent(q.trim())}`)); }
     catch (err) { setSearchErr((err as Error).message); }
     finally { setSearching(false); }
@@ -178,7 +242,7 @@ export default function EasyCheck() {
   /** 주소를 고르면 건축물대장을 불러와 건물 종류를 미리 골라 둠. 조회가 실패해도 주소는 그대로 접수에 씀 */
   async function pick(f: Found) {
     const base: Reg = { parcel: f.parcel, roadAddr: f.candidate.roadAddr, jibunAddr: f.candidate.jibunAddr, status: "loading",
-      building: null, mainPurpose: null, floorArea: null, useApprovalDate: null, zones: [], noRegister: false };
+      building: null, mainPurpose: null, floorArea: null, useApprovalDate: null, zones: [], noRegister: false, registeredAs: null };
     setReg(base); setFound(null);
     setAnswered((s) => new Set(s).add("address"));
     // 다음으로 바로 넘기지 않고 지도에서 건물이 맞는지 확인하게 함
@@ -193,8 +257,9 @@ export default function EasyCheck() {
       const zones = Array.isArray(field("zones")) ? (field("zones") as string[]).map((z) => ZONE_LABEL[z] ?? z) : [];
       const titleOk = r.sources?.["hub.title"]?.status === "ok";
       const noRegister = titleOk && !main && !t && r.prefill.forms.legalFloorArea == null;
+      const registeredAs = main && /아파트/.test(main) ? "apartment" : main && /연립/.test(main) ? "row_house" : null;
       setReg({ ...base, status: "ok", building, mainPurpose: main, floorArea: r.prefill.forms.legalFloorArea,
-        useApprovalDate: r.prefill.forms.useApprovalDate, zones, noRegister });
+        useApprovalDate: r.prefill.forms.useApprovalDate, zones, noRegister, registeredAs });
       if (building) {
         setA((x) => (answeredRef.current.has("building") ? x : { ...x, building, size: "unknown" }));
       }
@@ -224,10 +289,14 @@ export default function EasyCheck() {
             <>
               <p className="money">{range(result.cost.total)}</p>
               <p className="money-sub">과태료 {range(result.cost.fine)} · 취득세 등 {range(result.cost.tax)}</p>
+              {result.fineZero === "all" && <div className="note ok" style={{ marginTop: 10 }}>이미 낸 이행강제금이 과태료(1회분의 5배)보다 많거나 같아서 <strong>과태료는 내지 않아도 됩니다</strong>. 취득세 등은 따로 냅니다.</div>}
+              {result.fineZero === "low" && <p className="small muted" style={{ marginTop: 6 }}>범위의 낮은 쪽은 이행강제금을 5번 이상 내서 과태료가 0원인 경우입니다.</p>}
               <p className="sub" style={{ marginTop: 12 }}>
                 구청에 내는 법정 비용입니다. 건물의 실제 시가표준액과 지자체 조례에 따라 달라지며, 도면 작성·현장조사·신고 대행을 맡기는 <strong>건축사 보수는 따로</strong> 상담 때 안내해 드립니다.
               </p>
             </>
+          ) : result.verdict === "unlikely" ? (
+            <p className="sub" style={{ margin: 0 }}>이번 특별법 대상이 아니면 특별법의 과태료 계산은 적용되지 않습니다. 대신 일반 건축법 절차(추인 허가, 원상복구, 이행강제금)를 따르게 되어, 건물 상황에 맞는 방법을 상담 때 건축사가 안내해 드립니다.</p>
           ) : (
             <p className="sub" style={{ margin: 0 }}>위반 부분의 종류나 넓이를 알면 금액을 계산할 수 있습니다. 상담을 신청하시면 건축사가 건축물대장과 현장을 보고 알려 드립니다.</p>
           )}
@@ -240,7 +309,13 @@ export default function EasyCheck() {
 
         <section className="card">
           <h2>미리 준비하면 좋은 것</h2>
-          <ul className="docs">{result.documents.map((d) => <li key={d}>{d}</li>)}</ul>
+          <p className="small muted" style={{ margin: "0 0 4px" }}>준비한 것을 체크해 두세요. 이 창을 닫기 전까지 기억합니다.</p>
+          <ul className="docs">{result.documents.map((d) => (
+            <li key={d}><label>
+              <input type="checkbox" checked={ready.has(d)} onChange={() => setReady((s) => { const n = new Set(s); if (n.has(d)) n.delete(d); else n.add(d); return n; })} />
+              <span>{d}</span>
+            </label></li>
+          ))}</ul>
         </section>
 
         {reg && (
@@ -264,7 +339,7 @@ export default function EasyCheck() {
         )}
 
         {result.verdict === "unlikely" && (
-          <p className="sub">대상이 아니라고 나와도 건물 상황에 따라 다른 방법(일반 추인 허가, 원상복구 등)이 있을 수 있습니다. 궁금하면 그래도 상담을 신청해 주세요.</p>
+          <p className="sub">대상이 아니라고 나와도 궁금하면 상담을 신청해 주세요. 건축사가 건축물대장과 현장을 보고 다시 확인합니다.</p>
         )}
         <ApplyForm prefill={{
             parcel: reg?.parcel ?? null,
@@ -281,7 +356,7 @@ export default function EasyCheck() {
           }} />
 
         <div className="nav">
-          <button className="btn line" onClick={() => { setDone(false); setI(0); setA(EMPTY); setAnswered(new Set()); setReg(null); setQ(""); setFound(null); scrollTop(); }}>처음부터 다시</button>
+          <button className="btn line" onClick={restart}>처음부터 다시</button>
           <Link className="btn line" href="/calc">자세히 계산하기</Link>
         </div>
         <p className="why">이 결과는 입력하신 답을 바탕으로 한 참고용입니다. 최종 판단과 금액은 건축사의 현장조사와 관할 구청 심의로 정해집니다.</p>
@@ -289,11 +364,14 @@ export default function EasyCheck() {
     );
   }
 
-  const pct = Math.round((i / steps.length) * 100);
+  const at = ALL_STEPS.indexOf(step);
+  const pct = Math.round((at / ALL_STEPS.length) * 100);
+  const canNext = step === "address" || (step === "violations" ? a.violations.length > 0
+    : answered.has(step) || (step === "building" && !!reg?.building && a.building === reg.building));
   return (
     <div className="quiz" ref={top}>
       <div className="bar" aria-hidden><span style={{ width: `${pct}%` }} /></div>
-      <div className="count"><span>{i + 1} / {steps.length}</span><span>1분 자가진단</span></div>
+      <div className="count"><span>{at + 1} / {ALL_STEPS.length}</span><span>1분 자가진단</span></div>
 
       {step === "address" && (<>
         <h1>건물 주소를 알려 주세요</h1>
@@ -337,6 +415,9 @@ export default function EasyCheck() {
         {reg?.status === "loading" && <p className="help">건축물대장을 불러오는 중입니다…</p>}
         {reg?.status === "ok" && reg.mainPurpose && (
           <p className="help">건축물대장에는 <strong>「{reg.mainPurpose}」</strong>로 되어 있어요.{reg.building ? " 맞으면 그대로 다음을 누르세요." : ""}</p>
+        )}
+        {reg?.registeredAs && (
+          <div className="note warn">{reg.registeredAs === "apartment" ? "아파트" : "연립주택"}는 이번 특별법 대상이 아닙니다 (단독·다가구·다세대주택과 집으로 쓰는 근린생활시설만 대상). 주소를 잘못 골랐다면 이전으로 돌아가 다시 찾아 주세요.</div>
         )}
         <div className="opts">
           {BUILDINGS.map((b) => (
@@ -406,16 +487,12 @@ export default function EasyCheck() {
       </>)}
 
       <div className="nav">
-        <button className="btn line" disabled={i === 0} onClick={() => { setI(i - 1); scrollTop(); }}>이전</button>
-        {step === "address" && (reg
-          ? <button className="btn" onClick={next}>다음</button>
-          : <button className="btn line" onClick={() => { setAnswered((s) => new Set(s).add("address")); next(); }}>주소 없이 계속</button>)}
-        {step === "violations" && (
-          <button className="btn" disabled={a.violations.length === 0} onClick={() => { setAnswered((s) => new Set(s).add("violations")); next(); }}>다음</button>
-        )}
-        {step !== "violations" && step !== "address" && (answered.has(step) || (step === "building" && !!reg?.building && a.building === reg.building)) && <button className="btn" onClick={next}>다음</button>}
+        <button className="btn line" disabled={at === 0} onClick={back}>이전</button>
+        {step === "address" && !reg
+          ? <button className="btn line" onClick={() => { setAnswered((s) => new Set(s).add("address")); next(); }}>주소 없이 계속</button>
+          : <button className="btn" disabled={!canNext} onClick={() => { setAnswered((s) => new Set(s).add(step)); next(); }}>다음</button>}
       </div>
-      <p className="why">답한 내용은 상담을 신청할 때만 저장됩니다.</p>
+      <p className="why">답한 내용은 이 창에만 보관되고, 상담을 신청할 때만 건축사에게 전달됩니다.</p>
     </div>
   );
 }

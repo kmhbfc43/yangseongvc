@@ -93,6 +93,7 @@ dl.kv dd { margin: 0; }
 .note.warn { background: var(--warn-soft); color: var(--warn); }
 .note.info { background: var(--brand-soft); color: var(--brand); }
 .note.bad { background: var(--bad-soft); color: var(--bad); }
+.note.ok { background: var(--ok-soft); color: var(--ok); }
 .note ul { margin: 4px 0 0; padding-left: 18px; }
 
 .pill { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: #eceff3; color: var(--muted); margin-left: 6px; vertical-align: 1px; }
@@ -306,8 +307,10 @@ footer.site-foot p { margin: 4px 0; }
 .money { font-family: var(--serif); color: var(--ink); font-size: clamp(26px, 5vw, 34px); font-weight: 700; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
 .money-sub { color: var(--muted); font-size: 15px; margin: 0; }
 .docs { margin: 6px 0 0; padding-left: 0; list-style: none; }
-.docs li { padding: 7px 0 7px 28px; position: relative; border-top: 1px dashed var(--line); }
-.docs li::before { content: ""; position: absolute; left: 2px; top: 11px; width: 14px; height: 14px; border: 1.5px solid var(--ink); border-radius: 3px; }
+.docs li { border-top: 1px dashed var(--line); }
+.docs label { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; cursor: pointer; }
+.docs input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--ink); }
+.docs input:checked + span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
 
 .legal .card h3 { margin-top: 22px; color: var(--ink); font-size: 17px; }
 .legal .card ul, .legal .card ol { padding-left: 20px; }

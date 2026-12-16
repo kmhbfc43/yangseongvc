@@ -44,15 +44,16 @@ const DB_ERRORS: Record<string, [number, string]> = {
 
 /** Public-data source failures → status + Korean message. Raw detail goes to the server log only. */
 const SOURCE_ERRORS: Record<SourceErrorKind, [number, string]> = {
-  not_configured: [503, "API 인증키가 서버에 설정되지 않았습니다 (Vercel 환경변수 확인)."],
-  auth: [502, "API 인증키가 거부되었습니다 (키 또는 등록 도메인 확인)."],
-  quota: [429, "API 일일 호출 한도를 초과했습니다."],
-  timeout: [504, "외부 API 응답 시간이 초과되었습니다."],
-  network: [502, "외부 API에 연결하지 못했습니다 (해외 IP 차단 가능성: 서버 지역 확인)."],
-  http: [502, "외부 API가 오류를 반환했습니다."],
-  bad_request: [400, "검색어 형식이 올바르지 않습니다."],
+  // 방문자가 보는 문구라 쉬운 말로. 원인(키·지역·도메인)은 서버 로그에서 확인
+  not_configured: [503, "지금은 정부 주소·건축물대장 조회를 쓸 수 없습니다. 주소 없이 계속하거나 잠시 후 다시 시도해 주세요."],
+  auth: [502, "정부 주소·건축물대장 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."],
+  quota: [429, "오늘 조회할 수 있는 횟수를 넘었습니다. 주소 없이 계속하거나 내일 다시 시도해 주세요."],
+  timeout: [504, "정부 주소·건축물대장 서비스가 지금 느립니다. 잠시 후 다시 시도해 주세요."],
+  network: [502, "정부 주소·건축물대장 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."],
+  http: [502, "정부 주소·건축물대장 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."],
+  bad_request: [400, "검색어를 찾지 못했습니다. 동 이름과 번지(예: 연남동 373-20)나 도로명(예: 연남로 4)으로 찾아 보세요."],
   no_data: [404, "조회 결과가 없습니다."],
-  parse: [502, "외부 API 응답을 해석하지 못했습니다."],
+  parse: [502, "정부 주소·건축물대장 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."],
 };
 
 export function ok(data: unknown, status = 200) {

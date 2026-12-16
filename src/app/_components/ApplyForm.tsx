@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { ASSIGNMENT_NOTICE, PRIVACY_CONSENT, THIRD_PARTY_CONSENT } from "@/consent";
 import { useState } from "react";
+import { normalizePhone } from "@/phone";
 import { api } from "./api";
 
 export interface ApplyPrefill {
@@ -18,6 +19,8 @@ export interface ApplyPrefill {
 /** 자가진단 결과 아래의 "건축사 상담 신청". 로그인 없이 접수 — 조회 토큰은 서버가 httpOnly 쿠키에 보관. */
 type Found = { candidate: { roadAddr: string; jibunAddr: string }; parcel: Record<string, string | null> };
 
+const kstToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+
 export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
   const [address, setAddress] = useState(prefill.address);
   const [parcel, setParcel] = useState(prefill.parcel);
@@ -33,7 +36,8 @@ export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ caseNo: string | null; via: string } | null>(null);
 
-  const phoneOk = /^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(phone.trim());
+  const phoneNorm = normalizePhone(phone);
+  const phoneOk = phoneNorm != null;
   const ready = address.trim().length >= 5 && name.trim() && phoneOk && cPrivacy && cThird;
 
   async function search() {
@@ -59,7 +63,7 @@ export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
           completedByCutoff: prefill.completedByCutoff,
           note: note.trim() || undefined,
           ownerName: name.trim(),
-          ownerPhone: phone.trim(),
+          ownerPhone: phoneNorm,
           consentPrivacy: true,
           consentThirdParty: true,
           ...(prefill.selfCheck ? { selfCheck: prefill.selfCheck } : {}),
@@ -94,6 +98,9 @@ export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
     <section className="card no-print">
       <h2>건축사 상담 신청</h2>
       <p className="sub">이 진단 결과를 그대로 건축사사무소에 보냅니다. 로그인은 필요 없습니다. 상담 신청은 무료이며, 수임·비용은 건축사와 계약할 때 정해집니다.</p>
+      {kstToday() < "2026-12-17" && (
+        <div className="note info">특별법은 <strong>2026년 12월 17일</strong>부터 시행됩니다. 지금은 상담 신청만 받고, 구청 신고는 시행일 이후에 건축사가 진행합니다.</div>
+      )}
       {error && <div className="note bad">{error}</div>}
       <form onSubmit={submit}>
         {!prefill.parcel && (
@@ -126,8 +133,8 @@ export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
             <input type="text" value={name} maxLength={50} onChange={(e) => setName(e.target.value)} autoComplete="name" />
           </label>
           <label className="f"><span>연락처</span>
-            <input type="tel" value={phone} maxLength={14} onChange={(e) => setPhone(e.target.value)} placeholder="010-1234-5678" autoComplete="tel" />
-            {phone && !phoneOk && <small style={{ color: "var(--bad)" }}>전화번호 형식을 확인해 주세요</small>}
+            <input type="tel" value={phone} maxLength={20} onChange={(e) => setPhone(e.target.value)} onBlur={() => phoneNorm && setPhone(phoneNorm)} placeholder="010-1234-5678" autoComplete="tel" />
+            {phone && !phoneOk && <small style={{ color: "var(--bad)" }}>휴대폰이나 집 전화번호를 숫자로 적어 주세요 (예: 010-1234-5678)</small>}
           </label>
         </div>
         <label className="f"><span>남기실 말씀 (선택)</span>
