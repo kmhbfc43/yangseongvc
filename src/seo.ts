@@ -1,6 +1,8 @@
 /**
- * 검색·공유용 주소. 도메인을 연결하면 Vercel 환경변수 NEXT_PUBLIC_SITE_URL 을 https://특조법.kr 로 바꾸세요
- * (URL 객체가 퓨니코드 https://xn--yk3bv0txji.kr 로 바꿔 줍니다). 비어 있으면 vercel.app 주소를 씁니다.
+ * 사이트 대표 주소. 이 값 하나가 canonical, sitemap.xml, robots.txt, 공유 미리보기, vercel.app → 대표 주소 이동을 정합니다.
+ * Vercel 환경변수 NEXT_PUBLIC_SITE_URL (예: https://xn--yk3bv0txji.kr = 특조법.kr). 바꾼 뒤에는 다시 배포해야 적용됩니다.
+ * 나중에 다른 도메인으로 옮기면: 이 값을 새 주소로 바꾸고, Vercel Domains 에서 특조법.kr 을 새 주소로 308 redirect 하세요.
+ * 비어 있으면 vercel.app 주소를 씁니다.
  */
 export const SITE_URL = new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://yangseongvc.vercel.app");
 export const abs = (path = "/") => new URL(path, SITE_URL).toString();
