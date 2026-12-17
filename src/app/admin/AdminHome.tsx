@@ -5,6 +5,7 @@ import { nextStages, STAGE_LABEL, STAGES, type Stage } from "@/domain/workflow";
 import { api, fmtDateTime, won } from "../_components/api";
 import { StagePill } from "../_components/StageBar";
 import OfficeDocs from "../_components/OfficeDocs";
+import { NextSteps } from "../_components/Journey";
 import { PARTNER_TERMS_VERSION } from "@/partnerTerms";
 
 type Setting = { key: string; value: boolean | string; description: string; updated_at: string };
@@ -115,9 +116,18 @@ export default function AdminHome() {
     return data.cases.filter((c) => c.stage === filter);
   }, [data, filter]);
 
-  if (denied === "login") return <section className="card"><h2>관리자 로그인</h2><Link className="btn" href="/login?next=/admin">로그인</Link></section>;
-  if (denied === "admin") return <div className="note bad">관리자 계정이 아닙니다.</div>;
-  if (!data) return error ? <div className="note bad">{error}</div> : <p className="muted">불러오는 중…</p>;
+  if (denied === "login") return (
+    <NextSteps icon="assign" title="관리자 로그인이 필요합니다" text={<p>상담 배정과 참여 사무소 승인은 관리자만 할 수 있습니다.</p>}
+      actions={[{ label: "로그인", href: "/login?next=/admin", primary: true }, { label: "화면 미리 보기 (데모)", href: "/demo" }, { label: "처음 화면", href: "/" }]} />
+  );
+  if (denied === "admin") return (
+    <NextSteps tone="bad" title="관리자 계정이 아닙니다" text={<p>이 계정으로는 관리 화면을 볼 수 없습니다. 건축사사무소 화면이나 내 접수를 이용하세요.</p>}
+      actions={[{ label: "건축사 화면", href: "/partner", primary: true }, { label: "내 접수", href: "/my" }, { label: "다른 계정으로 로그인", href: "/login?next=/admin" }]} />
+  );
+  if (!data) return error ? (
+    <NextSteps tone="bad" title="관리 화면을 불러오지 못했습니다" text={<p>{error}</p>}
+      actions={[{ label: "다시 불러오기", onClick: () => { setError(""); load(); }, primary: true }, { label: "처음 화면", href: "/" }]} />
+  ) : <p className="muted">불러오는 중…</p>;
   const pending = data.offices.filter((o) => o.status === "pending").length;
   const waiting = data.cases.filter((c) => c.stage === "submitted").length;
   const termsVersion = (data.settings.find((x) => x.key === "partner_terms_version")?.value as string | undefined) ?? "";

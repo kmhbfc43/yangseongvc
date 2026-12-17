@@ -1,3 +1,4 @@
+import { JourneyMap } from "./_components/Journey";
 import Link from "next/link";
 import { daysLeft, filingOpen, operatorReady, SITE } from "@/site";
 import { Picto, type PictoName } from "./_components/Pictos";
@@ -148,13 +149,7 @@ export default function Home() {
       <section className="sec">
         <div className="pub">
           <h2>이렇게 진행됩니다</h2>
-          <ol className="flow">
-            <li><div><h3>1분 자가진단과 상담 신청</h3><p>질문에 답하고 이름과 연락처를 남기면 접수됩니다. 로그인은 필요 없습니다.</p></div></li>
-            <li><div><h3>건축사 배정과 용역계약</h3><p>담당 건축사가 연락드리고 계약 조건을 보냅니다. 내용을 확인한 뒤 휴대폰으로 서명합니다.</p></div></li>
-            <li><div><h3>현장조사와 도면 작성</h3><p>건축사가 위반 부분을 실측하고 현황도면과 현장조사서를 만듭니다.</p></div></li>
-            <li><div><h3>구청 신고와 건축위원회 심의</h3><p>건축사가 관할 구청에 신고하고, 심의에서 보완 요청이 오면 대응합니다.</p></div></li>
-            <li><div><h3>과태료 납부와 사용승인</h3><p>고지된 과태료를 내면 사용승인을 받고 건축물대장의 위반 표시가 지워집니다.</p></div></li>
-          </ol>
+          <JourneyMap />
           <p className="sub" style={{ marginTop: 14 }}>진행 상황은 「내 접수」에서 단계별로 볼 수 있습니다.</p>
         </div>
       </section>

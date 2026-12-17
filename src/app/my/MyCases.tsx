@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { CitizenCase } from "@/server/cases";
 import { api, fmtDateTime, won } from "../_components/api";
-import { StageBar, StagePill } from "../_components/StageBar";
+import { StagePill } from "../_components/StageBar";
+import { JourneyStrip, NextSteps } from "../_components/Journey";
 
 type Data = { signedIn: boolean; cookieCases: CitizenCase[]; accountCases: CitizenCase[]; canLinkCookieCases: boolean };
 
@@ -38,8 +39,8 @@ function CaseCard({ c, onChanged }: { c: CitizenCase; onChanged: () => void }) {
         <StagePill stage={c.stage} />
       </div>
       <div className="addr">{c.address}</div>
-      <StageBar stage={c.stage} />
-      <p className="small" style={{ margin: "6px 0" }}>{NEXT_STEP[c.stage] ?? ""}</p>
+      <JourneyStrip stage={c.stage} />
+      {NEXT_STEP[c.stage] && <p className="case-next"><strong>{c.stage === "approved" || c.stage === "withdrawn" || c.stage === "rejected" ? "안내" : "다음"}</strong> {NEXT_STEP[c.stage]}</p>}
       {c.officeName && (
         <p className="small muted" style={{ margin: "4px 0" }}>담당: {c.officeName}{c.officePhone ? ` · ${c.officePhone}` : ""}</p>
       )}
@@ -84,7 +85,10 @@ export default function MyCases() {
   const load = () => api<Data>("/api/my-cases").then(setData).catch((e) => setError((e as Error).message));
   useEffect(() => { load(); }, []);
 
-  if (error) return <div className="note bad">{error}</div>;
+  if (error) return (
+    <NextSteps tone="bad" title="접수 목록을 불러오지 못했습니다" text={<p>{error} 잠시 후 다시 시도해 주세요. 접수한 상담은 그대로 진행되고, 담당 건축사가 전화로 연락드립니다.</p>}
+      actions={[{ label: "다시 불러오기", onClick: () => { setError(""); load(); }, primary: true }, { label: "처음 화면", href: "/" }]} />
+  );
   if (!data) return <p className="muted">불러오는 중…</p>;
   const all = [...data.cookieCases, ...data.accountCases];
 
@@ -101,11 +105,16 @@ export default function MyCases() {
         </div>
       )}
       {all.length === 0 ? (
-        <section className="card">
-          <h2>접수한 상담이 없습니다</h2>
-          <p className="sub">이 브라우저에서 신청한 상담이 없습니다. 다른 기기나 브라우저로 신청하셨다면 그 기기에서 확인하거나, 담당 건축사 연락을 기다려 주세요.</p>
-          <Link className="btn" href="/">자가진단하고 상담 신청하기</Link>
-        </section>
+        <NextSteps icon="check" title="아직 이 브라우저로 접수한 상담이 없습니다"
+          text={<>
+            <p>자가진단을 하고 결과 화면에서 바로 상담을 신청할 수 있습니다. 간단히는 1분, 자세히는 정밀진단으로 하세요.</p>
+            <p>다른 기기나 브라우저로 신청하셨다면 그 기기에서 보이거나, {data.signedIn ? "담당 건축사가 전화로 연락드립니다." : "로그인해서 계정으로 접수한 사건을 볼 수 있습니다."}</p>
+          </>}
+          actions={[
+            { label: "1분 자가진단", href: "/check", primary: true },
+            { label: "정밀진단", href: "/diagnosis" },
+            ...(data.signedIn ? [] : [{ label: "로그인", href: "/login?next=/my" }]),
+          ]} />
       ) : (
         all.map((c) => <CaseCard key={c.id} c={c} onChanged={load} />)
       )}

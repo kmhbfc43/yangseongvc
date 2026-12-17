@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ASSIGNMENT_NOTICE, PRIVACY_CONSENT, THIRD_PARTY_CONSENT } from "@/consent";
 import { useState } from "react";
 import { normalizePhone } from "@/phone";
+import { JourneyMap, JourneyStrip } from "./Journey";
 import { api } from "./api";
 
 export interface ApplyPrefill {
@@ -79,17 +80,23 @@ export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
 
   if (done) {
     return (
-      <section className="card">
-        <h2>상담 신청이 접수되었습니다</h2>
-        {done.caseNo && <p style={{ fontSize: 20, fontWeight: 700, margin: "6px 0" }}>접수번호 {done.caseNo}</p>}
-        <p className="sub">
-          담당 건축사가 정해지면 입력하신 연락처로 연락드립니다. 진행 상황은 <Link href="/my">내 접수</Link>에서 확인할 수 있습니다.
-        </p>
+      <section className="card applied">
+        <div className="applied-head">
+          <span className="j-stamp">접수 완료</span>
+          <h2>상담 신청이 접수되었습니다</h2>
+          {done.caseNo && <p className="applied-no">접수번호 <strong>{done.caseNo}</strong></p>}
+        </div>
+        <p className="sub">이제 아래 순서로 진행됩니다. 지금은 <strong>담당 건축사를 정하는 중</strong>이고, 정해지면 입력하신 연락처로 전화드립니다.</p>
+        <JourneyMap stage="submitted" compact />
         {done.via === "cookie" && (
-          <div className="note warn" style={{ marginBottom: 0 }}>
-            로그인 없이 접수했으므로 <strong>이 브라우저에서만</strong> 진행 상황을 볼 수 있습니다. 브라우저 기록(쿠키)을 지우거나 다른 기기에서는 조회되지 않으니 접수번호를 메모해 두세요. 연락은 전화로 드립니다.
+          <div className="note warn">
+            로그인 없이 접수했으므로 <strong>이 브라우저에서만</strong> 진행 상황을 볼 수 있습니다. 접수번호를 메모해 두세요. 연락은 전화로 드립니다.
           </div>
         )}
+        <div className="ns-actions">
+          <Link className="btn" href="/my">내 접수에서 진행 보기</Link>
+          <Link className="btn line" href="/">처음 화면</Link>
+        </div>
       </section>
     );
   }
@@ -97,7 +104,8 @@ export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
   return (
     <section className="card no-print">
       <h2>건축사 상담 신청</h2>
-      <p className="sub">이 진단 결과를 그대로 건축사사무소에 보냅니다. 로그인은 필요 없습니다. 상담 신청은 무료이며, 수임·비용은 건축사와 계약할 때 정해집니다.</p>
+      <JourneyStrip stage="check" />
+      <p className="sub">신청하면 위 순서대로 진행됩니다. 이 진단 결과를 그대로 건축사사무소에 보냅니다. 로그인은 필요 없습니다. 상담 신청은 무료이며, 수임·비용은 건축사와 계약할 때 정해집니다.</p>
       {kstToday() < "2026-12-17" && (
         <div className="note info">특별법은 <strong>2026년 12월 17일</strong>부터 시행됩니다. 지금은 상담 신청만 받고, 구청 신고는 시행일 이후에 건축사가 진행합니다.</div>
       )}

@@ -1,3 +1,4 @@
+import { NextSteps } from "../_components/Journey";
 import Link from "next/link";
 import { supabaseForRequest } from "@/lib/supabase/server";
 
@@ -22,8 +23,14 @@ export default async function OfficesPage() {
           상담은 운영 건축사사무소가 직접 맡거나 아래 사무소 중 한 곳에 배정됩니다. 신청인의 정보는 배정된 한 곳에만 제공되며,
           계약 전에 「내 접수」에서 담당 사무소 이름을 확인할 수 있습니다.
         </p>
-        {failed ? <div className="note bad">목록을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</div>
-          : rows.length === 0 ? <p className="muted">등록된 사무소를 준비하고 있습니다.</p> : (
+        {failed ? (
+          <NextSteps tone="bad" title="목록을 불러오지 못했습니다" text={<p>잠시 후 다시 열어 주세요. 상담 신청은 목록과 관계없이 할 수 있습니다.</p>}
+            actions={[{ label: "다시 열기", href: "/offices", primary: true }, { label: "1분 자가진단", href: "/check" }]} />
+        ) : rows.length === 0 ? (
+          <NextSteps icon="assign" title="참여 사무소를 모으고 있습니다"
+            text={<p>지금 신청해도 담당 건축사사무소가 정해지는 대로 전화로 연락드립니다. 참여 사무소가 생기면 이 목록에 나타납니다.</p>}
+            actions={[{ label: "자가진단하고 상담 신청", href: "/check", primary: true }, { label: "건축사사무소로 참여하기", href: "/partner" }]} />
+        ) : (
           <div className="scroll">
             <table className="t">
               <thead><tr><th>사무소</th><th>대표 건축사</th><th>주소·전화</th><th>수임 지역</th></tr></thead>

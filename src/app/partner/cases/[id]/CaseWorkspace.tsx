@@ -6,9 +6,10 @@ import type { Me } from "@/server/me";
 import { api, fmtDateTime, won } from "../../../_components/api";
 import SelfCheck from "../../../_components/SelfCheck";
 import { formFromInputs, parseForm, type FormState } from "../../../_components/selfCheckForm";
-import { StageBar, StagePill } from "../../../_components/StageBar";
+import { StagePill } from "../../../_components/StageBar";
 import CaseFiles, { type CaseFile } from "./CaseFiles";
 import ParcelMap from "../../../_components/ParcelMap";
+import { ARCHITECT_NEXT, JourneyStrip, NextSteps } from "../../../_components/Journey";
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 interface Detail {
@@ -126,9 +127,15 @@ export default function CaseWorkspace({ id }: { id: string }) {
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
-  if (error && !d) return <div className="note bad">{error} <Link href="/partner">목록으로</Link></div>;
+  if (error && !d) return (
+    <NextSteps tone="bad" title="사건을 열지 못했습니다" text={<p>{error} 담당 사무소·관리자만 열 수 있고, 로그인이 풀렸을 수도 있습니다.</p>}
+      actions={[{ label: "다시 불러오기", onClick: () => { setError(""); load(); }, primary: true }, { label: "사건 목록", href: "/partner" }, { label: "다시 로그인", href: `/login?next=/partner/cases/${id}` }]} />
+  );
   if (!d || !me) return <p className="muted">불러오는 중…</p>;
-  if (!me.user) return <section className="card"><Link className="btn" href={`/login?next=/partner/cases/${id}`}>로그인</Link></section>;
+  if (!me.user) return (
+    <NextSteps icon="assign" title="로그인이 필요합니다" text={<p>사건의 소유자 연락처와 계약은 담당 건축사사무소만 볼 수 있습니다.</p>}
+      actions={[{ label: "로그인", href: `/login?next=/partner/cases/${id}`, primary: true }, { label: "처음 화면", href: "/" }]} />
+  );
 
   const c = d.case;
   const isAdmin = me.role === "admin";
@@ -171,7 +178,8 @@ export default function CaseWorkspace({ id }: { id: string }) {
           <div className="top"><h2 style={{ margin: 0 }}>{c.case_no}</h2><span><StagePill stage={c.stage} />{c.locked && <span className="pill bad">잠금</span>}</span></div>
           <div className="addr">{c.address}</div>
           {typeof c.pnu === "string" && /^\d{19}$/.test(c.pnu) && <ParcelMap pnu={c.pnu} address={c.address} height={300} cad />}
-          <StageBar stage={c.stage} />
+          <JourneyStrip stage={c.stage} />
+          {role && ARCHITECT_NEXT[c.stage] && <p className="case-next"><strong>할 일</strong> {c.locked ? "관리자가 잠근 사건입니다. 잠금이 풀리면 이어서 진행합니다." : ARCHITECT_NEXT[c.stage]}</p>}
         </div>
         <dl className="kv" style={{ marginTop: 10 }}>
           <dt>소유자</dt><dd>{d.contact ? <>{d.contact.owner_name} · <a href={`tel:${d.contact.owner_phone}`}>{d.contact.owner_phone}</a></> : "-"}</dd>

@@ -6,6 +6,7 @@ import type { Me } from "@/server/me";
 import { api, fmtDateTime, won } from "../_components/api";
 import { StagePill } from "../_components/StageBar";
 import OfficeDocs from "../_components/OfficeDocs";
+import { ARCHITECT_NEXT, JourneyStrip, NextSteps } from "../_components/Journey";
 
 const TYPE: Record<string, string> = { multi_unit: "다세대", multi_household: "다가구", detached: "단독" };
 const VERDICT: Record<string, string> = { eligible: "대상", ineligible: "비대상", needs_review: "확인 필요" };
@@ -264,20 +265,24 @@ export default function PartnerHome() {
 
   const office = useMemo(() => d?.offices.find((o) => o.id === officeId) ?? d?.offices.find((o) => o.status === "approved") ?? d?.offices[0], [d, officeId]);
 
-  if (error && !d) return <div className="note bad">{error}</div>;
+  if (error && !d) return (
+    <NextSteps tone="bad" title="건축사 화면을 불러오지 못했습니다" text={<p>{error}</p>}
+      actions={[{ label: "다시 불러오기", onClick: () => { setError(""); load(); }, primary: true }, { label: "다시 로그인", href: "/login?next=/partner" }, { label: "처음 화면", href: "/" }]} />
+  );
   if (!d) return <p className="muted">불러오는 중…</p>;
   if (!d.me.user) {
     return (
-      <section className="card">
-        <h2>건축사사무소 전용</h2>
-        <p className="sub">
-          특정건축물 양성화 상담 요청을 받아 수임하려는 건축사사무소의 화면입니다. 로그인한 뒤 사무소를 등록하거나, 이미 등록된 사무소의 초대 코드로 합류하세요.
-        </p>
-        <div className="actions" style={{ justifyContent: "flex-start" }}>
-          <Link className="btn" href="/login?next=/partner">로그인</Link>
-          <Link className="btn ghost" href="/partner/terms">참여 사무소 이용약관</Link>
-        </div>
-      </section>
+      <NextSteps icon="assign" title="건축사사무소 전용 화면입니다"
+        text={<>
+          <p>양성화 상담 요청을 받아 수임하려는 건축사사무소가 쓰는 화면입니다. 로그인한 뒤 사무소를 등록하거나, 이미 등록된 사무소의 초대 코드로 합류하세요. 지금은 이용료가 없습니다.</p>
+          <p>상담을 신청하려는 건물 소유자라면 자가진단에서 신청하시면 됩니다.</p>
+        </>}
+        actions={[
+          { label: "로그인", href: "/login?next=/partner", primary: true },
+          { label: "참여 사무소 이용약관", href: "/partner/terms" },
+          { label: "화면 미리 보기 (데모)", href: "/demo" },
+          { label: "소유자: 자가진단", href: "/check" },
+        ]} />
     );
   }
   if (!d.settings) return <p className="muted">불러오는 중…</p>;
@@ -343,15 +348,27 @@ export default function PartnerHome() {
                 : "운영 사무소가 신청을 보고 배정합니다."}{" "}
               배정되면 &lsquo;내 사건&rsquo;에 나타나고 정확한 주소와 소유자 연락처가 열립니다. 계약은 우리 사무소 이름으로 의뢰인과 직접 맺습니다.
             </p>
-            {!canApply ? <p className="muted" style={{ margin: 0 }}>수임이 허용되면 여기에 요청이 보입니다.</p>
-              : d.calls.length === 0 ? <p className="muted" style={{ margin: 0 }}>지금 열린 요청이 없습니다.</p>
-              : !termsOk ? <p className="muted" style={{ margin: 0 }}>위의 이용약관에 동의하면 열린 요청 {d.calls.length}건을 볼 수 있습니다.</p>
+            {!canApply ? (
+                <NextSteps icon="check" title={office.status === "approved" ? "수임이 아직 허용되지 않았습니다" : "등록 심사 중입니다"}
+                  text={<p>{office.status === "approved" ? "운영자가 수임을 허용하면 여기에 요청이 보입니다." : "건축사 자격등록증과 개설신고확인증을 「사무소 정보」에 올리면 운영자가 확인한 뒤 승인합니다."}</p>}
+                  actions={[{ label: "사무소 정보·서류 올리기", onClick: () => setTab("office"), primary: true }]} />
+              ) : d.calls.length === 0 ? (
+                <NextSteps icon="apply" title="지금은 열린 요청이 없습니다"
+                  text={<p>새 상담 요청이 들어오면 여기에 보입니다. 수임 지역을 넓히면 더 많은 요청을 받을 수 있습니다. 이미 배정된 사건은 「내 사건」에 있습니다.</p>}
+                  actions={[{ label: "수임 지역 바꾸기", onClick: () => setTab("office"), primary: true }, ...(cases.length ? [{ label: `내 사건 ${cases.length}건`, onClick: () => setTab("cases") }] : [])]} />
+              ) : !termsOk ? (
+                <NextSteps icon="contract" title={`열린 요청 ${d.calls.length}건이 기다리고 있습니다`} text={<p>위의 참여 사무소 이용약관에 동의하면 요청을 보고 수임 신청을 할 수 있습니다.</p>}
+                  actions={[{ label: "이용약관 읽기", href: "/partner/terms", primary: true }]} />
+              )
               : d.calls.map((c) => <CallCard key={c.case_id} c={c} office={office} autoAssign={d.settings!.case_auto_assign} onChanged={changed} />)}
           </>
         )}
 
         {effectiveTab === "apps" && (
-          apps.length === 0 ? <p className="muted" style={{ margin: 0 }}>아직 수임 신청이 없습니다.</p> : apps.map((a) => {
+          apps.length === 0 ? (
+            <NextSteps icon="apply" title="아직 수임 신청이 없습니다" text={<p>「열린 요청」에서 맡고 싶은 사건에 수임 신청을 하면 여기서 결과를 볼 수 있습니다.</p>}
+              actions={[{ label: "열린 요청 보기", onClick: () => setTab("calls"), primary: true }]} />
+          ) : apps.map((a) => {
             const [label, cls] = APP_STATUS[a.status];
             const linked = a.status === "accepted" && cases.some((c) => c.id === a.case_id);
             return (
@@ -371,10 +388,15 @@ export default function PartnerHome() {
         )}
 
         {effectiveTab === "cases" && (
-          cases.length === 0 ? <p className="muted" style={{ margin: 0 }}>배정된 사건이 없습니다.</p> : cases.map((c) => (
+          cases.length === 0 ? (
+            <NextSteps icon="assign" title="배정된 사건이 없습니다" text={<p>열린 요청에 수임 신청을 하고 배정되면 사건이 여기에 생기고, 정확한 주소와 소유자 연락처가 열립니다.</p>}
+              actions={[{ label: "열린 요청 보기", onClick: () => setTab("calls"), primary: true }]} />
+          ) : cases.map((c) => (
             <div className="case" key={c.id}>
               <div className="top"><Link className="no" href={`/partner/cases/${c.id}`}>{c.case_no}</Link><StagePill stage={c.stage} /></div>
               <div className="addr">{c.address}</div>
+              <JourneyStrip stage={c.stage} />
+              {ARCHITECT_NEXT[c.stage] && <p className="case-next"><strong>할 일</strong> {ARCHITECT_NEXT[c.stage]}</p>}
               <p className="small muted" style={{ margin: "0 0 8px" }}>
                 {c.building_type ? TYPE[c.building_type] : "유형 미입력"}{c.est_violation_area ? ` · 위반 약 ${c.est_violation_area}㎡` : ""} · 최근 변경 {fmtDateTime(c.updated_at)}
                 {c.stage === "claimed" && !c.contracts?.citizen_signed_at ? " · 계약 전" : ""}
