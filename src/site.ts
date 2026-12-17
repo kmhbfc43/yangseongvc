@@ -20,6 +20,16 @@ export const SITE = {
     email: "" as string,
     privacyOfficer: "" as string,       // 개인정보 보호책임자 (성명·직위)
   },
+  /**
+   * 홈 「만든 사람」 칸. 비어 있으면 이름 없이 '무료 · 정부 운영 아님' 안내만 나옵니다.
+   * 자격 표기는 자격증·업무신고가 끝난 것만 넣으세요 (LEGAL_REVIEW 참조).
+   */
+  maker: {
+    name: "" as string,                 // 예: 홍길동
+    headline: "" as string,             // 한 줄 소개. 예: 건축직 공무원 22년, 건축사·행정사
+    body: "" as string,                 // 소개 문단. 빈 줄(\n\n)로 문단 나눔
+    facts: [] as string[],              // 짧은 이력 표. 예: ["건축직 공무원 22년", "건축사", "행정사"]
+  },
   /** 건축사 보수 안내 문구. 비우면 '상담 때 견적'으로 표시 */
   architectFeeNote: "" as string,
   /** 심의 부결 시 환불 원칙. 비우면 표시 안 함 */
