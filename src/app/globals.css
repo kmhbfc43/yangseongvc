@@ -23,7 +23,7 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-body {
+body { word-break: keep-all; overflow-wrap: break-word;
   background: var(--bg);
   color: var(--text);
   font-family: "Pretendard Variable", "Pretendard", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
@@ -103,6 +103,7 @@ dl.kv dd { margin: 0; }
 
 table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.t th, table.t td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.t th, table.t td { word-break: normal; }
 table.t th { color: var(--muted); font-weight: 600; font-size: 13px; }
 table.t td.num, table.t th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 table.t input, table.t select { padding: 6px 8px; font-size: 14px; }
@@ -408,7 +409,8 @@ details.consent .facts { margin-top: 6px; font-size: 13px; }
 .check-line { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 15px; }
 .check-line input { width: 20px; height: 20px; accent-color: var(--ink); }
 .addr-search { display: flex; gap: 8px; margin-bottom: 12px; }
-.addr-search input { flex: 1; font-size: 18px; padding: 12px; }
+.addr-search input { flex: 1; min-width: 0; font-size: 18px; padding: 12px; }
+.addr-search .btn { flex-shrink: 0; }
 .line-group h3 { display: flex; justify-content: space-between; font-size: 16px; margin: 14px 0 6px; }
 details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 

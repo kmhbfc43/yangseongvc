@@ -1,6 +1,7 @@
 import { JourneyMap } from "./_components/Journey";
 import Link from "next/link";
 import { daysLeft, filingOpen, operatorReady, SITE } from "@/site";
+import { nb } from "@/text";
 import { Picto, type PictoName } from "./_components/Pictos";
 
 import { abs, pageMeta, SITE_URL } from "@/seo";
@@ -159,7 +160,7 @@ export default function Home() {
           <div className="maker">
             {SITE.maker.name && <div className="maker-mark" aria-hidden>{SITE.maker.name.slice(0, 3)}</div>}
             <div className="maker-text">
-              <h2>{SITE.maker.name ? "만든 사람" : "이 사이트는"}</h2>
+              <h2>{SITE.maker.name || SITE.maker.body ? "만든 사람" : "이 사이트는"}</h2>
               {(SITE.maker.name || SITE.maker.headline) && (
                 <p className="maker-who">
                   {SITE.maker.name && <strong>{SITE.maker.name}</strong>}
@@ -170,9 +171,9 @@ export default function Home() {
                 <ul className="maker-facts">{SITE.maker.facts.map((f) => <li key={f}>{f}</li>)}</ul>
               )}
               {SITE.maker.body
-                ? SITE.maker.body.split(/\n{2,}/).map((para, i) => <p key={i}>{para}</p>)
+                ? SITE.maker.body.split(/\n{2,}/).map((para, i) => <p key={i}>{nb(para)}</p>)
                 : <p>누구나 무료로 쓸 수 있는 특정건축물 양성화 자가진단 도구입니다. 결과는 참고용이며, 대상 여부와 금액은 관할 시·군·구청이 최종 판단합니다.</p>}
-              <p className="maker-note">무료 · 정부나 시·군·구청이 운영하는 사이트가 아닙니다</p>
+              {!SITE.maker.body && <p className="maker-note">무료 · 정부나 시·군·구청이 운영하는 사이트가 아닙니다</p>}
             </div>
           </div>
         </div>
