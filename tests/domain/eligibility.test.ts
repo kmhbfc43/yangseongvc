@@ -61,6 +61,9 @@ describe("진행 단계", () => {
     expect(canTransition("submitted", "approved", "admin")).toBe(false);
   });
   it("건축사 다음 단계", () => {
-    expect(nextStages("under_review", "architect").sort()).toEqual(["fine_issued", "rejected"]);
+    // 앞으로(과태료)·반려, 그리고 이전 단계(신고)로 되돌리기 (2026-12-17)
+    expect(nextStages("under_review", "architect").sort()).toEqual(["filed", "fine_issued", "rejected"]);
+    expect(nextStages("contracted", "architect")).toEqual(["surveying"]); // 계약은 되돌리지 않음
+    expect(nextStages("surveying", "citizen")).toEqual([]);
   });
 });
