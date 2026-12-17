@@ -40,7 +40,7 @@ export default function LoginForm({ next, linkError }: { next: string; linkError
   return (
     <section className="card" style={{ maxWidth: 460 }}>
       <h2>로그인</h2>
-      <p className="sub">건축사사무소와 관리자는 로그인이 필요합니다. 민원인은 로그인 없이 상담 신청과 조회가 가능합니다.</p>
+      <p className="sub">건축사사무소와 관리자는 로그인이 필요합니다. 상담을 신청하는 소유자는 로그인 없이 상담 신청과 조회가 가능합니다.</p>
       {error && <div className="note bad">{error}</div>}
       {sent ? (
         <>

@@ -17,7 +17,7 @@ export interface Line {
 
 export type StdValueInput =
   | {
-      /** 위택스·구청 과세자료 등에서 확인한 공식 1㎡당 시가표준액 (권장) */
+      /** 위택스나 시·군·구청 과세자료 등에서 확인한 공식 1㎡당 시가표준액 (권장) */
       mode: "official";
       perSqm: number;
       /** 그 값이 몇 년도 시가표준액인지 (기준일과 맞는지 검증용) */
@@ -133,7 +133,7 @@ export function stdValuePerSqm(
   }
   const adj = i.adjustment ?? 1;
   const raw = base * i.structureIndex * i.usageIndex * i.locationIndex * i.residualRate * adj;
-  // 실무상 ㎡당 금액은 천원 미만 절사 — 구청 확인 필요
+  // 실무상 ㎡당 금액은 천원 미만 절사 — 시·군·구청 확인 필요
   const perSqm = floorTo(raw, 1000);
   return {
     perSqm,

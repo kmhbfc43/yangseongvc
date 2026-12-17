@@ -1,4 +1,5 @@
 "use client";
+import { josa } from "@/josa";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { CitizenCase } from "@/server/cases";
@@ -13,7 +14,7 @@ const NEXT_STEP: Record<string, string> = {
   claimed: "건축사가 배정되었습니다. 용역계약 내용을 확인해 주세요.",
   contracted: "계약이 체결되었습니다. 건축사가 현장조사 일정을 잡습니다.",
   surveying: "현장조사와 도면 작성이 진행 중입니다.",
-  filed: "구청에 신고가 접수되었습니다.",
+  filed: "시·군·구청에 신고가 접수되었습니다.",
   under_review: "건축위원회 심의 중입니다 (약 30일).",
   fine_issued: "과태료가 부과되었습니다. 고지서에 따라 납부해 주세요.",
   approved: "사용승인이 완료되었습니다.",
@@ -45,10 +46,10 @@ function CaseCard({ c, onChanged }: { c: CitizenCase; onChanged: () => void }) {
         <p className="small muted" style={{ margin: "4px 0" }}>담당: {c.officeName}{c.officePhone ? ` · ${c.officePhone}` : ""}</p>
       )}
       {c.officeName && c.stage === "claimed" && !c.citizenSigned && (
-        <p className="small muted" style={{ margin: "4px 0" }}>계약은 {c.officeName}와(과) 직접 맺습니다. 다른 사무소를 원하시면 계약 전에 철회하거나 운영 사무소에 변경을 요청해 주세요.</p>
+        <p className="small muted" style={{ margin: "4px 0" }}>계약은 {josa(c.officeName, "와/과")} 직접 맺습니다. 다른 사무소를 원하시면 계약 전에 철회하거나 운영자에게 변경을 요청해 주세요.</p>
       )}
       {c.estimateTotal != null && (
-        <p className="small" style={{ margin: "4px 0" }}>건축사 현장조사 기준 예상 부담금(과태료·세금 등): <strong>{won(c.estimateTotal)}</strong> <span className="muted">— 최종 금액은 구청 부과액으로 정해집니다</span></p>
+        <p className="small" style={{ margin: "4px 0" }}>건축사 현장조사 기준 예상 부담금(과태료·세금 등): <strong>{won(c.estimateTotal)}</strong> <span className="muted">— 최종 금액은 시·군·구청 부과액으로 정해집니다</span></p>
       )}
       {c.contractFee != null && (
         <div className="note info">
@@ -72,7 +73,7 @@ function CaseCard({ c, onChanged }: { c: CitizenCase; onChanged: () => void }) {
           }}>신청 철회</button>
         )}
       </div>
-      <p className="small muted" style={{ margin: "6px 0 0" }}>접수 {fmtDateTime(c.createdAt)}{c.filedAt ? ` · 구청 신고 ${c.filedAt}` : ""}</p>
+      <p className="small muted" style={{ margin: "6px 0 0" }}>접수 {fmtDateTime(c.createdAt)}{c.filedAt ? ` · 시·군·구청 신고 ${c.filedAt}` : ""}</p>
     </div>
   );
 }

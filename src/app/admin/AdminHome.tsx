@@ -1,4 +1,5 @@
 "use client";
+import { josa } from "@/josa";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { nextStages, STAGE_LABEL, STAGES, type Stage } from "@/domain/workflow";
@@ -47,7 +48,7 @@ function AssignPanel({ c, apps, offices, busy, act }: { c: Case; apps: Applicati
   const others = offices.filter((o) => o.status === "approved" && o.id !== c.office_id && !apps.some((a) => a.office_id === o.id));
   const assign = (officeId: string) => {
     const name = byId.get(officeId)?.name ?? "";
-    const msg = c.office_id ? `${c.case_no}을(를) ${c.offices?.name}에서 ${name}(으)로 재배정합니다. 이전 사무소가 낸 계약 제안은 지워집니다.` : `${c.case_no}을(를) ${name}에 배정합니다. 그 사무소에 소유자 연락처가 열립니다.`;
+    const msg = c.office_id ? `${josa(c.case_no, "을/를")} ${c.offices?.name}에서 ${josa(name, "으로/로")} 재배정합니다. 이전 사무소가 낸 계약 제안은 지워집니다.` : `${josa(c.case_no, "을/를")} ${name}에 배정합니다. 그 사무소에 소유자 연락처가 열립니다.`;
     if (window.confirm(msg)) act(c.id, () => api(`/api/admin/cases/${c.id}/assign`, { body: { officeId } }));
   };
   return (
@@ -181,9 +182,9 @@ export default function AdminHome() {
                           if (!to) return;
                           let filedAt: string | undefined;
                           if (to === "filed") {
-                            const v = window.prompt("구청 신고 접수일 (YYYY-MM-DD)", new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()));
+                            const v = window.prompt("시·군·구청 신고 접수일 (YYYY-MM-DD)", new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()));
                             if (!v) return; filedAt = v.trim();
-                          } else if (!window.confirm(`${c.case_no}: ${STAGE_LABEL[c.stage]} → ${STAGE_LABEL[to]}(으)로 바꿉니다.`)) return;
+                          } else if (!window.confirm(`${c.case_no}: ${STAGE_LABEL[c.stage]} → ${josa(STAGE_LABEL[to], "으로/로")} 바꿉니다.`)) return;
                           act(c.id, () => api(`/api/cases/${c.id}/stage`, { body: { to, ...(filedAt ? { filedAt } : {}) } }));
                         }}>
                           <option value="">단계 변경…</option>
@@ -223,8 +224,8 @@ export default function AdminHome() {
                   <td style={{ whiteSpace: "nowrap" }}>
                     {o.status !== "approved" && <button className="btn small" disabled={!!busy} onClick={() => act(o.id, () => api(`/api/admin/offices/${o.id}`, { body: { status: "approved", dispatchEnabled: true } }))}>승인</button>}{" "}
                     {o.status === "approved" && <button className="btn small ghost" disabled={!!busy} onClick={() => act(o.id, () => api(`/api/admin/offices/${o.id}`, { body: { status: "approved", dispatchEnabled: !o.dispatch_enabled } }))}>{o.dispatch_enabled ? "수임 중지" : "수임 허용"}</button>}{" "}
-                    {o.status === "approved" && !o.is_operator && <button className="btn small ghost" disabled={!!busy} onClick={() => { if (window.confirm(`${o.name}을(를) 운영 사무소로 지정합니다. (운영 사무소는 한 곳)`)) act(o.id, () => api("/api/admin/operator", { body: { officeId: o.id } })); }}>운영 사무소로 지정</button>}{" "}
-                    {o.status !== "suspended" && <button className="btn small danger" disabled={!!busy} onClick={() => { if (window.confirm(`${o.name}을(를) 정지합니다.`)) act(o.id, () => api(`/api/admin/offices/${o.id}`, { body: { status: "suspended", dispatchEnabled: false } })); }}>정지</button>}
+                    {o.status === "approved" && !o.is_operator && <button className="btn small ghost" disabled={!!busy} onClick={() => { if (window.confirm(`${josa(o.name, "을/를")} 운영 사무소로 지정합니다. (운영 사무소는 한 곳)`)) act(o.id, () => api("/api/admin/operator", { body: { officeId: o.id } })); }}>운영 사무소로 지정</button>}{" "}
+                    {o.status !== "suspended" && <button className="btn small danger" disabled={!!busy} onClick={() => { if (window.confirm(`${josa(o.name, "을/를")} 정지합니다.`)) act(o.id, () => api(`/api/admin/offices/${o.id}`, { body: { status: "suspended", dispatchEnabled: false } })); }}>정지</button>}
                   </td>
                 </tr>
               ))}

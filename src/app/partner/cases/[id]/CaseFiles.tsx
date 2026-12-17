@@ -95,7 +95,7 @@ export default function CaseFiles({ caseId, files, myUserId, locked, onChanged }
             {busy || "파일 선택해 올리기"}
             <input type="file" multiple hidden disabled={!!busy} onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
           </label>
-          <span className="small muted">파일당 25MB까지 · 이 사건의 민원인·담당 사무소·관리자만 볼 수 있습니다</span>
+          <span className="small muted">파일당 25MB까지 · 이 사건의 소유자·담당 사무소·관리자만 볼 수 있습니다</span>
         </div>
       )}
     </section>

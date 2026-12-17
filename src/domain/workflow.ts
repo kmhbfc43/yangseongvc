@@ -7,7 +7,7 @@ export const STAGES = [
   "claimed", // 02 건축사 수임
   "contracted", // 03 용역계약 체결
   "surveying", // 04 현장조사·설계도서 작성
-  "filed", // 05 구청 신고 접수 (특정건축물법 제4조)
+  "filed", // 05 시·군·구청 신고 접수 (특정건축물법 제4조)
   "under_review", // 06 건축위원회 심의 (제6조, 30일)
   "fine_issued", // 07 과태료 부과·납부 (제9조)
   "approved", // 08 사용승인서 발급
@@ -18,13 +18,13 @@ export type Stage = (typeof STAGES)[number];
 
 export const STAGE_LABEL: Record<Stage, string> = {
   submitted: "상담 접수",
-  claimed: "건축사 수임",
-  contracted: "용역계약 체결",
-  surveying: "현장조사·도서작성",
-  filed: "구청 신고 접수",
+  claimed: "건축사 배정",
+  contracted: "계약 체결",
+  surveying: "현장조사·도면 작성",
+  filed: "시·군·구청 신고",
   under_review: "건축위원회 심의",
   fine_issued: "과태료 납부",
-  approved: "사용승인 완료",
+  approved: "사용승인",
   rejected: "반려",
   withdrawn: "철회",
 };

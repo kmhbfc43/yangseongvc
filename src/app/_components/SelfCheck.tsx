@@ -560,7 +560,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
 
           <section className="card">
             <h2>시가표준액</h2>
-            <p className="sub">과태료와 취득세는 건물 1㎡당 시가표준액으로 계산합니다. 정확한 값은 위택스나 구청 재산세 자료에서 확인할 수 있습니다.</p>
+            <p className="sub">과태료와 취득세는 건물 1㎡당 시가표준액으로 계산합니다. 정확한 값은 위택스나 시·군·구청 재산세 자료에서 확인할 수 있습니다.</p>
             <Radio value={stdMode} onChange={setStdMode} options={[["estimated", "모름 — 대략 추정"], ["official", "확인한 값 입력"]]} />
             {stdMode === "official" ? (
               <div className="grid2" style={{ marginTop: 12 }}>
@@ -609,7 +609,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
       {/* ── STEP 3 ── */}
       {step === 3 && result && (
         <>
-          {survey && <div className="note info no-print">현장조사 내용을 저장했습니다{savedAt ? ` (${savedAt})` : ""}. 민원인 화면과 관리 화면에 이 금액이 표시됩니다. <button className="btn link" onClick={() => setStep(2)}>입력 고치기</button></div>}
+          {survey && <div className="note info no-print">현장조사 내용을 저장했습니다{savedAt ? ` (${savedAt})` : ""}. 소유자 화면과 관리 화면에 이 금액이 표시됩니다. <button className="btn link" onClick={() => setStep(2)}>입력 고치기</button></div>}
           {result.eligibility && (
             <div className={`verdict ${result.eligibility.verdict}`}>
               <div className="big">{VERDICT_TEXT[result.eligibility.verdict].big}</div>
@@ -701,7 +701,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
                 <div className="note warn"><strong>참고</strong><ul>{result.estimate.warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>
               )}
               <div className="note info" style={{ marginBottom: 0 }}>
-                <strong>내는 시기</strong>: 과태료는 신고 후 구청이 부과합니다. 사전통지 기간에 자진 납부하면 최대 20% 감경, 사정에 따라 분할납부·납부유예를 신청할 수 있습니다 (질서위반행위규제법 제18조·제24조의3).
+                <strong>내는 시기</strong>: 과태료는 신고 후 시·군·구청이 부과합니다. 사전통지 기간에 자진 납부하면 최대 20% 감경, 사정에 따라 분할납부·납부유예를 신청할 수 있습니다 (질서위반행위규제법 제18조·제24조의3).
               </div>
             </section>
           ) : (

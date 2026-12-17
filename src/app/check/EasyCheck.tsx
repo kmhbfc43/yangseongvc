@@ -297,7 +297,7 @@ export default function EasyCheck() {
               {result.fineZero === "all" && <div className="note ok" style={{ marginTop: 10 }}>이미 낸 이행강제금이 과태료(1회분의 5배)보다 많거나 같아서 <strong>과태료는 내지 않아도 됩니다</strong>. 취득세 등은 따로 냅니다.</div>}
               {result.fineZero === "low" && <p className="small muted" style={{ marginTop: 6 }}>범위의 낮은 쪽은 이행강제금을 5번 이상 내서 과태료가 0원인 경우입니다.</p>}
               <p className="sub" style={{ marginTop: 12 }}>
-                구청에 내는 법정 비용입니다. 건물의 실제 시가표준액과 지자체 조례에 따라 달라지며, 도면 작성·현장조사·신고 대행을 맡기는 <strong>건축사 보수는 따로</strong> 상담 때 안내해 드립니다.
+                시·군·구청에 내는 법정 비용입니다. 건물의 실제 시가표준액과 지자체 조례에 따라 달라지며, 도면 작성·현장조사·신고 대행을 맡기는 <strong>건축사 보수는 따로</strong> 상담 때 안내해 드립니다.
               </p>
             </>
           ) : result.verdict === "unlikely" ? (
@@ -364,7 +364,7 @@ export default function EasyCheck() {
           <button className="btn line" onClick={restart}>처음부터 다시</button>
           <Link className="btn line" href="/diagnosis">정밀진단으로 자세히</Link>
         </div>
-        <p className="why">이 결과는 입력하신 답을 바탕으로 한 참고용입니다. 최종 판단과 금액은 건축사의 현장조사와 관할 구청 심의로 정해집니다.</p>
+        <p className="why">이 결과는 입력하신 답을 바탕으로 한 참고용입니다. 최종 판단과 금액은 건축사의 현장조사와 관할 시·군·구청 심의로 정해집니다.</p>
       </div>
     );
   }
@@ -483,7 +483,7 @@ export default function EasyCheck() {
 
       {step === "paid" && (<>
         <h1>이 위반으로 이행강제금을 몇 번 냈나요?</h1>
-        <p className="help">이미 낸 이행강제금은 과태료에서 빠집니다. 구청에서 받은 고지서 횟수를 떠올려 보세요.</p>
+        <p className="help">이미 낸 이행강제금은 과태료에서 빠집니다. 시·군·구청에서 받은 고지서 횟수를 떠올려 보세요.</p>
         <div className="opts two">
           {PAID.map((x) => (
             <Opt key={x.v} on={answered.has("paid") && a.paid === x.v} onClick={() => choose("paid", "paid", x.v)} t={x.t} />

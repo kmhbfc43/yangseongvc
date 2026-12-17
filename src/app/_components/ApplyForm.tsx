@@ -107,7 +107,7 @@ export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
       <JourneyStrip stage="check" />
       <p className="sub">신청하면 위 순서대로 진행됩니다. 이 진단 결과를 그대로 건축사사무소에 보냅니다. 로그인은 필요 없습니다. 상담 신청은 무료이며, 수임·비용은 건축사와 계약할 때 정해집니다.</p>
       {kstToday() < "2026-12-17" && (
-        <div className="note info">특별법은 <strong>2026년 12월 17일</strong>부터 시행됩니다. 지금은 상담 신청만 받고, 구청 신고는 시행일 이후에 건축사가 진행합니다.</div>
+        <div className="note info">특별법은 <strong>2026년 12월 17일</strong>부터 시행됩니다. 지금은 상담 신청만 받고, 시·군·구청 신고는 시행일 이후에 건축사가 진행합니다.</div>
       )}
       {error && <div className="note bad">{error}</div>}
       <form onSubmit={submit}>

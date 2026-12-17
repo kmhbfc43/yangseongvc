@@ -1,4 +1,5 @@
 "use client";
+import { josa } from "@/josa";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { Application, OpenCall, PartnerOffice } from "@/server/partner";
@@ -120,7 +121,7 @@ function CallCard({ c, office, autoAssign, onChanged }: { c: OpenCall; office: P
         body: { caseId: c.case_id, officeId: office.id, note: note.trim() || undefined, estFeeKrw: feeKrw, earliestVisit: visit || null },
       });
       setOpen(false);
-      onChanged(r.assigned ? `${c.case_no}이(가) 배정되었습니다. '내 사건'에서 연락처를 확인하세요.` : `${c.case_no} 수임 신청을 보냈습니다.`);
+      onChanged(r.assigned ? `${josa(c.case_no, "이/가")} 배정되었습니다. '내 사건'에서 연락처를 확인하세요.` : `${c.case_no} 수임 신청을 보냈습니다.`);
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   }
 
@@ -311,10 +312,10 @@ export default function PartnerHome() {
 
       {office.status === "pending" && (
         <div className="note warn">
-          <strong>{office.name}</strong>은(는) 승인 대기 중입니다. 아래에 자격 서류를 올리면 운영 사무소가 확인한 뒤 승인합니다. 승인되면 열린 요청이 보입니다.
+          <strong>{office.name}</strong>{josa(office.name, "은/는").slice(office.name.length)} 승인 대기 중입니다. 아래에 자격 서류를 올리면 운영 사무소가 확인한 뒤 승인합니다. 승인되면 열린 요청이 보입니다.
         </div>
       )}
-      {office.status === "suspended" && <div className="note bad"><strong>{office.name}</strong>은(는) 참여가 정지되었습니다. 운영 사무소에 문의해 주세요.</div>}
+      {office.status === "suspended" && <div className="note bad"><strong>{office.name}</strong>{josa(office.name, "은/는").slice(office.name.length)} 참여가 정지되었습니다. 운영 사무소에 문의해 주세요.</div>}
       {office.status === "approved" && !office.dispatch_enabled && <div className="note warn">지금은 수임 신청이 막혀 있습니다. 이미 배정된 사건은 그대로 처리할 수 있습니다.</div>}
       {office.status === "approved" && !termsOk && (
         <div className="note warn">

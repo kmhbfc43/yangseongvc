@@ -304,7 +304,7 @@ export default function Diagnosis() {
             <h3 style={{ marginTop: 16 }}>승인 때 갖춰야 할 것</h3>
             <ul>{r.eligRes.conditions.map((c, k) => <li key={k}>{c}</li>)}</ul>
           </>)}
-          <p className="small muted" style={{ marginTop: 12 }}>건축사 계산기와 같은 방식으로 계산한 참고 금액입니다. 최종 금액은 현장조사와 구청 고지로 정해집니다.</p>
+          <p className="small muted" style={{ marginTop: 12 }}>건축사 계산기와 같은 방식으로 계산한 참고 금액입니다. 최종 금액은 현장조사와 시·군·구청 고지로 정해집니다.</p>
         </section>
 
         <ApplyForm prefill={{
@@ -423,7 +423,7 @@ export default function Diagnosis() {
 
       {step === "history" && (<>
         <h1>이행강제금을 몇 번 냈나요?</h1>
-        <p className="help">이미 낸 이행강제금은 과태료(1회분의 5배)에서 빠집니다. 고지서나 구청 납부 내역을 보면 정확합니다.</p>
+        <p className="help">이미 낸 이행강제금은 과태료(1회분의 5배)에서 빠집니다. 고지서나 시·군·구청 납부 내역을 보면 정확합니다.</p>
         <Knob value={w.priorCount} onChange={(v) => set({ priorCount: v, ...(v === 0 ? { priorPaid: 0 } : {}) })} max={10} unit="번" chips={[0, 1, 2, 3, 5]} />
         {w.priorCount > 0 && (<>
           <p className="help" style={{ marginTop: 16 }}>지금까지 낸 금액을 모두 더하면요?</p>
@@ -438,7 +438,7 @@ export default function Diagnosis() {
       </>)}
 
       {step === "site" && (<>
-        <h1>땅과 길 조건을 확인할게요</h1>
+        <h1>땅과 길 조건을 확인합니다</h1>
         <p className="help">대지 사용 권리</p>
         <Cards value={w.landRight} onChange={(v) => set({ landRight: v })} options={[["owned", "내 땅 (건물과 땅 주인이 같음)"], ["consent", "땅 주인 동의를 받을 수 있음"], ["none", "땅 주인 동의를 받기 어려움"], ["unknown", "잘 모르겠음"]]} />
         <p className="help" style={{ marginTop: 18 }}>건물 앞 길의 너비</p>
@@ -452,8 +452,8 @@ export default function Diagnosis() {
       </>)}
 
       {step === "value" && (<>
-        <h1>시가표준액을 계산할게요</h1>
-        <p className="help">이행강제금·과태료·취득세가 모두 이 값으로 정해집니다. 구청과 같은 방식(건물신축가격기준액 × 구조 × 용도 × 위치 × 잔가율)으로 계산합니다.{w.parcel ? " 건축물대장과 토지 정보에서 불러온 값을 넣어 두었습니다." : ""}</p>
+        <h1>시가표준액을 계산합니다</h1>
+        <p className="help">이행강제금·과태료·취득세가 모두 이 값으로 정해집니다. 시·군·구청과 같은 방식(건물신축가격기준액 × 구조 × 용도 × 위치 × 잔가율)으로 계산합니다.{w.parcel ? " 건축물대장과 토지 정보에서 불러온 값을 넣어 두었습니다." : ""}</p>
         {w.stdMode === "computed" ? (<>
           <p className="help" style={{ marginBottom: 8 }}>건물 구조{w.structureText ? ` — 대장: 「${w.structureText}」` : ""}</p>
           <div className="toggle-row wrap">
