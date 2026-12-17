@@ -13,7 +13,7 @@ export const PARTNER_TERMS = "2026-12-draft";
 
 export interface DemoFile { id: string; kind: string; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string; created_at: string }
 export interface DemoState {
-  v: 1; seq: number;
+  v: 2; seq: number;
   settings: Record<string, boolean | string>;
   offices: any[];
   cases: any[];
@@ -26,8 +26,8 @@ const kstToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul"
 
 function office(id: string, name: string, rep: string, n: number, sigungu: string[], extra: Partial<any> = {}) {
   return {
-    id, name, representative_name: rep, architect_license_no: `예시-${n}`, office_reg_no: `서울-예시-00${n}`,
-    address: `서울특별시 ${sigungu[0]} 예시로 ${n}0`, phone: `02-000-000${n}`, service_sigungu: sigungu,
+    id, name, representative_name: rep, architect_license_no: `예시-${n}`, office_reg_no: `인천-예시-00${n}`,
+    address: `인천광역시 강화군 강화읍 예시로 ${n}0`, phone: `032-000-000${n}`, service_sigungu: sigungu,
     intro: "데모용 예시 사무소입니다.", status: "approved", dispatch_enabled: true, is_operator: false,
     partner_terms_version: PARTNER_TERMS, partner_terms_accepted_at: ago(9), created_at: ago(10 - n),
     members: [], ...extra,
@@ -58,7 +58,7 @@ function makeCase(n: number, p: {
   if (p.surveyed) log.unshift({ at: ago(Math.max(0, p.days - 4)), action: "survey_saved", detail: {} });
   return {
     id, case_no: caseNo, stage: p.stage, address: p.address, address_public: p.address.replace(/\s\d[\d-]*(\s.*)?$/, " ***"),
-    sido: "서울특별시", sigungu: p.sigungu, building_type: p.building, violation_summary: p.summary,
+    sido: "인천광역시", sigungu: p.sigungu, building_type: p.building, violation_summary: p.summary,
     est_violation_area: p.area, completed_by_cutoff: "yes", locked: false, submitted_anonymously: false,
     filed_at: p.filedAt ?? null, office_id: p.office, created_at: ago(p.days), updated_at: ago(Math.max(0, p.days - 4)),
     parcel: null, pnu: null, mine: !!p.mine,
@@ -76,23 +76,23 @@ function makeCase(n: number, p: {
 
 export function freshState(): DemoState {
   const offices = [
-    office(O1, "(예시) 한빛건축사사무소", "김한빛", 1, ["마포구", "서대문구", "은평구"], { is_operator: true, members: [{ user_id: DEMO_UID, profiles: { full_name: "데모 사용자" } }] }),
-    office(O2, "(예시) 누리건축사사무소", "이누리", 2, ["강서구", "양천구", "마포구"], { members: [{ user_id: OTHER_UID, profiles: { full_name: "이누리" } }] }),
-    office(O3, "(예시) 다온건축사사무소", "박다온", 3, ["관악구", "동작구"], { status: "pending", dispatch_enabled: false, partner_terms_accepted_at: ago(1) }),
+    office(O1, "예시 건축사사무소 A", "건축사 A", 1, ["강화군"], { is_operator: true, members: [{ user_id: DEMO_UID, profiles: { full_name: "데모 사용자" } }] }),
+    office(O2, "예시 건축사사무소 B", "건축사 B", 2, ["강화군", "옹진군"], { members: [{ user_id: OTHER_UID, profiles: { full_name: "건축사 B" } }] }),
+    office(O3, "예시 건축사사무소 C", "건축사 C", 3, ["강화군", "김포시"], { status: "pending", dispatch_enabled: false, partner_terms_accepted_at: ago(1) }),
   ];
   const cases = [
-    makeCase(1, { stage: "submitted", office: null, days: 1, address: "서울특별시 마포구 예시로 11 (데모)", sigungu: "마포구", building: "multi_household", summary: "옥상 위 방(옥탑) 증축", area: 18, answers: { violations: ["rooftop"], area: "a20" }, owner: "홍길동" }),
-    makeCase(2, { stage: "submitted", office: null, days: 2, address: "서울특별시 서대문구 예시길 22 (데모)", sigungu: "서대문구", building: "multi_unit", summary: "베란다·발코니 확장", area: 6, answers: { building: "villa", size: "s60", violations: ["balcony"], area: "a10" }, owner: "김민수" }),
-    makeCase(3, { stage: "claimed", office: O1, mine: true, days: 4, address: "서울특별시 마포구 예시로 33 (데모)", sigungu: "마포구", building: "multi_household", summary: "방 나눠 세대 늘림, 옥탑", area: 25, answers: { violations: ["split_units", "rooftop"], area: "a33" }, contract: { fee: 3_300_000, citizen: false }, owner: "데모 사용자" }),
-    makeCase(4, { stage: "surveying", office: O1, days: 9, address: "서울특별시 은평구 예시로 44 (데모)", sigungu: "은평구", building: "detached", summary: "마당에 별채 증축", area: 14, answers: { building: "detached", size: "s165", violations: ["whole_building"], area: "a20" }, contract: { fee: 2_750_000, citizen: true }, surveyed: true, owner: "최영희" }),
-    makeCase(5, { stage: "filed", office: O2, days: 14, address: "서울특별시 강서구 예시대로 55 (데모)", sigungu: "강서구", building: "multi_household", summary: "근린생활시설을 주택으로 사용", area: 40, answers: { building: "ngs_building", residentialHalf: "yes", violations: ["ngs_housing"], area: "a66" }, contract: { fee: 4_400_000, citizen: true }, surveyed: true, filedAt: kstToday(), owner: "정대호" }),
-    makeCase(6, { stage: "approved", office: O1, mine: true, days: 40, address: "서울특별시 마포구 예시로 66 (데모)", sigungu: "마포구", building: "multi_unit", summary: "베란다 확장", area: 5, answers: { building: "villa", size: "s60", violations: ["balcony"], area: "a10" }, contract: { fee: 1_650_000, citizen: true }, surveyed: true, filedAt: ago(30).slice(0, 10), owner: "데모 사용자" }),
+    makeCase(1, { stage: "submitted", office: null, days: 1, address: "인천광역시 강화군 강화읍 예시로 11 (데모)", sigungu: "강화군", building: "multi_household", summary: "옥상 위 방(옥탑) 증축", area: 18, answers: { violations: ["rooftop"], area: "a20" }, owner: "소유자 A" }),
+    makeCase(2, { stage: "submitted", office: null, days: 2, address: "인천광역시 강화군 길상면 예시길 22 (데모)", sigungu: "강화군", building: "multi_unit", summary: "베란다·발코니 확장", area: 6, answers: { building: "villa", size: "s60", violations: ["balcony"], area: "a10" }, owner: "소유자 B" }),
+    makeCase(3, { stage: "claimed", office: O1, mine: true, days: 4, address: "인천광역시 강화군 선원면 예시로 33 (데모)", sigungu: "강화군", building: "multi_household", summary: "방 나눠 세대 늘림, 옥탑", area: 25, answers: { violations: ["split_units", "rooftop"], area: "a33" }, contract: { fee: 3_300_000, citizen: false }, owner: "데모 사용자" }),
+    makeCase(4, { stage: "surveying", office: O1, days: 9, address: "인천광역시 강화군 화도면 예시로 44 (데모)", sigungu: "강화군", building: "detached", summary: "마당에 별채 증축", area: 14, answers: { building: "detached", size: "s165", violations: ["whole_building"], area: "a20" }, contract: { fee: 2_750_000, citizen: true }, surveyed: true, owner: "소유자 C" }),
+    makeCase(5, { stage: "filed", office: O2, days: 14, address: "인천광역시 강화군 불은면 예시대로 55 (데모)", sigungu: "강화군", building: "multi_household", summary: "근린생활시설을 주택으로 사용", area: 40, answers: { building: "ngs_building", residentialHalf: "yes", violations: ["ngs_housing"], area: "a66" }, contract: { fee: 4_400_000, citizen: true }, surveyed: true, filedAt: kstToday(), owner: "소유자 D" }),
+    makeCase(6, { stage: "approved", office: O1, mine: true, days: 40, address: "인천광역시 강화군 송해면 예시로 66 (데모)", sigungu: "강화군", building: "multi_unit", summary: "베란다 확장", area: 5, answers: { building: "villa", size: "s60", violations: ["balcony"], area: "a10" }, contract: { fee: 1_650_000, citizen: true }, surveyed: true, filedAt: ago(30).slice(0, 10), owner: "데모 사용자" }),
   ];
   const applications = [
     { id: "00000000-0000-4000-8000-0000000ap001", case_id: cases[0]!.id, office_id: O2, case_no: cases[0]!.case_no, address_public: cases[0]!.address_public, note: "이번 주 목요일 현장 방문 가능합니다.", est_fee_krw: 3_000_000, earliest_visit: kstToday(), status: "pending", created_at: ago(0, 5), decided_at: null },
   ];
   return {
-    v: 1, seq: 7,
+    v: 2, seq: 7,
     settings: { case_auto_assign: false, office_auto_approve: false, office_auto_dispatch: true, link_anonymous_cases_on_login: true, partner_terms_version: PARTNER_TERMS },
     offices, cases, applications,
     officeDocs: { [O1]: [{ name: "license-예시.pdf", created_at: ago(9), size: 180_000 }, { name: "officereg-예시.pdf", created_at: ago(9), size: 220_000 }] },
@@ -102,7 +102,7 @@ export function freshState(): DemoState {
 export function load(): DemoState {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { const s = JSON.parse(raw) as DemoState; if (s.v === 1) return s; }
+    if (raw) { const s = JSON.parse(raw) as DemoState; if (s.v === 2) return s; }
   } catch { /* 새로 만듦 */ }
   const s = freshState(); save(s); return s;
 }

@@ -88,7 +88,7 @@ function Join({ settings, onDone }: { settings: Settings; onDone: (msg: string) 
             <label className="f"><span>대표 전화</span><input type="tel" value={f.phone} maxLength={30} onChange={set("phone")} placeholder="02-123-4567" /></label>
           </div>
           <label className="f"><span>수임 희망 지역 (시·군·구)</span>
-            <input type="text" value={f.sigungu} onChange={set("sigungu")} placeholder="예: 마포구, 서대문구, 은평구" />
+            <input type="text" value={f.sigungu} onChange={set("sigungu")} placeholder="예: 강화군, 옹진군, 김포시" />
             <small>쉼표로 구분. 비워 두면 전체 지역. 배정할 때 참고합니다.</small>
           </label>
           <label className="check">
@@ -217,7 +217,7 @@ function OfficePanel({ o, me, termsVersion, onChanged }: { o: PartnerOffice; me:
         </div>
         <label className="f"><span>수임 희망 지역 (시·군·구)</span><input type="text" value={f.sigungu} onChange={(e) => setF({ ...f, sigungu: e.target.value })} placeholder="비워 두면 전체 지역" /></label>
         <label className="f"><span>사무소 소개 (운영 사무소가 배정할 때 참고)</span>
-          <textarea value={f.intro} maxLength={1000} onChange={(e) => setF({ ...f, intro: e.target.value })} placeholder="예: 서대문·마포 다세대 양성화 경험 다수. 토요일 방문 가능." />
+          <textarea value={f.intro} maxLength={1000} onChange={(e) => setF({ ...f, intro: e.target.value })} placeholder="예: 강화·김포 다세대 양성화 경험 다수. 토요일 방문 가능." />
         </label>
         <div className="actions" style={{ justifyContent: "flex-end" }}><button className="btn small" disabled={busy}>저장</button></div>
       </form>
