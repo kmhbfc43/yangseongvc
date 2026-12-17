@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { isDemoClient } from "@/demo/flag";
 import { fmtDateTime } from "../../../_components/api";
 
 export interface CaseFile { id: string; kind: string; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string; created_at: string }
@@ -28,6 +29,11 @@ export default function CaseFiles({ caseId, files, myUserId, locked, onChanged }
   async function upload(list: FileList | null) {
     if (!list?.length) return;
     setError("");
+    if (isDemoClient()) {
+      const { demoAddFile } = await import("@/demo/router");
+      for (const f of Array.from(list).slice(0, 20)) demoAddFile(caseId, { name: f.name, type: f.type, size: f.size }, kind);
+      onChanged(); return;
+    }
     const sb = supabaseBrowser();
     for (const f of Array.from(list).slice(0, 20)) {
       if (f.size > MAX) { setError(`${f.name}: 25MB를 넘는 파일은 올릴 수 없습니다.`); continue; }
@@ -46,6 +52,7 @@ export default function CaseFiles({ caseId, files, myUserId, locked, onChanged }
   }
 
   async function open(f: CaseFile) {
+    if (isDemoClient()) { setError("데모에서는 파일 이름만 기록되고 실제 파일은 올라가지 않습니다."); return; }
     const r = await supabaseBrowser().storage.from(BUCKET).createSignedUrl(f.storage_path, 300, { download: f.file_name });
     if (r.error || !r.data) { setError("파일을 열지 못했습니다."); return; }
     window.open(r.data.signedUrl, "_blank", "noopener");
@@ -53,6 +60,7 @@ export default function CaseFiles({ caseId, files, myUserId, locked, onChanged }
 
   async function remove(f: CaseFile) {
     if (!window.confirm(`${f.file_name} 파일을 삭제합니다. 되돌릴 수 없습니다.`)) return;
+    if (isDemoClient()) { const { demoRemoveFile } = await import("@/demo/router"); demoRemoveFile(caseId, f.id); onChanged(); return; }
     const sb = supabaseBrowser();
     const del = await sb.from("case_files").delete().eq("id", f.id).select("id");
     if (del.error || !del.data?.length) { setError("삭제할 수 없습니다 (직접 올린 파일만 삭제 가능)."); return; }

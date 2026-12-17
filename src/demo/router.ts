@@ -1,0 +1,213 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { checkEligibility, estimateCase } from "@/domain";
+import { canTransition, type Stage } from "@/domain/workflow";
+import { DEMO_UID, load, newId, nowIso, O1, save, type DemoState } from "./store";
+
+/**
+ * 데모 모드의 가짜 서버. 화면이 부르는 /api 경로를 이 브라우저 안의 예시 데이터로 처리한다.
+ * 실제 서버로 보내는 것은 개인정보가 없는 공공데이터 조회(주소·대장·지도·계산)뿐.
+ */
+const PASS_THROUGH = [/^\/api\/address(\?|$)/, /^\/api\/lookup$/, /^\/api\/estimate\/preview$/, /^\/api\/parcel\//, /^\/api\/settings$/];
+export const passThrough = (path: string) => PASS_THROUGH.some((r) => r.test(path));
+
+class DemoError extends Error { constructor(msg: string) { super(msg); } }
+const fail = (m: string): never => { throw new DemoError(m); };
+const kstToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+
+const me = (s: DemoState) => ({
+  user: { id: DEMO_UID, email: "demo@example.com", name: "데모 사용자" },
+  role: "admin" as const,
+  offices: s.offices.filter((o) => o.members.some((m: any) => m.user_id === DEMO_UID))
+    .map((o) => ({ id: o.id, name: o.name, status: o.status, dispatchEnabled: o.dispatch_enabled, isOperator: o.is_operator, memberRole: "owner" })),
+});
+const myOfficeIds = (s: DemoState) => me(s).offices.map((o) => o.id);
+const caseById = (s: DemoState, id: string) => s.cases.find((c) => c.id === id) ?? fail("사건을 찾을 수 없습니다.");
+const officeById = (s: DemoState, id: string) => s.offices.find((o) => o.id === id) ?? fail("사무소를 찾을 수 없습니다.");
+const log = (c: any, action: string, detail: any = {}) => { c.log.unshift({ at: nowIso(), action, detail }); c.updated_at = nowIso(); };
+const stripOffice = ({ members: _m, ...o }: any) => o;
+
+function assign(s: DemoState, c: any, officeId: string) {
+  if (c.contract?.citizen_signed_at) fail("민원인이 계약에 서명한 뒤에는 배정을 바꿀 수 없습니다.");
+  c.office_id = officeId; c.stage = "claimed"; c.contract = null;
+  for (const a of s.applications.filter((x) => x.case_id === c.id && x.status === "pending")) {
+    a.status = a.office_id === officeId ? "accepted" : "declined"; a.decided_at = nowIso();
+  }
+  log(c, "case_assigned", { office: officeById(s, officeId).name });
+}
+
+function citizenView(s: DemoState, c: any) {
+  const o = c.office_id ? s.offices.find((x) => x.id === c.office_id) : null;
+  return {
+    id: c.id, caseNo: c.case_no, stage: c.stage, address: c.address, buildingType: c.building_type,
+    officeName: o?.name ?? null, officePhone: o?.phone ?? null, contractFee: c.contract?.fee_krw ?? null, contractScope: c.contract?.scope ?? null,
+    architectSigned: !!c.contract?.architect_signed_at, citizenSigned: !!c.contract?.citizen_signed_at, filedAt: c.filed_at, locked: c.locked,
+    createdAt: c.created_at, via: "account", estimateTotal: typeof c.estimate?.total === "number" ? c.estimate.total : null,
+  };
+}
+
+type Handler = (s: DemoState, m: RegExpMatchArray, body: any) => unknown;
+const routes: [string, RegExp, Handler][] = [
+  ["GET", /^\/api\/me$/, (s) => me(s)],
+  ["POST", /^\/api\/me\/link-cases$/, () => ({ linked: 0 })],
+
+  // ── 관리 ──
+  ["GET", /^\/api\/admin\/overview$/, (s) => ({
+    settings: Object.entries(s.settings).map(([key, value]) => ({ key, value, description: "", updated_at: nowIso() })),
+    offices: s.offices.map(stripOffice),
+    cases: [...s.cases].sort((a, b) => b.created_at.localeCompare(a.created_at)).map((c) => ({
+      ...c, offices: c.office_id ? { name: officeById(s, c.office_id).name } : null,
+      case_contacts: { owner_name: c.contact.owner_name, owner_phone: c.contact.owner_phone },
+      contracts: c.contract ? { citizen_signed_at: c.contract.citizen_signed_at } : null,
+    })),
+    applications: s.applications,
+  })],
+  ["GET", /^\/api\/admin\/settings$/, (s) => Object.entries(s.settings).map(([key, value]) => ({ key, value, description: "", updated_at: nowIso() }))],
+  ["POST", /^\/api\/admin\/settings$/, (s, _m, b) => { s.settings[b.key] = b.value; return b; }],
+  ["POST", /^\/api\/admin\/offices\/([^/]+)$/, (s, m, b) => { const o = officeById(s, m[1]!); o.status = b.status; o.dispatch_enabled = b.dispatchEnabled; return null; }],
+  ["POST", /^\/api\/admin\/operator$/, (s, _m, b) => { for (const o of s.offices) o.is_operator = o.id === b.officeId; return null; }],
+  ["POST", /^\/api\/admin\/cases\/([^/]+)\/assign$/, (s, m, b) => { assign(s, caseById(s, m[1]!), b.officeId); return null; }],
+  ["POST", /^\/api\/admin\/cases\/([^/]+)\/lock$/, (s, m, b) => { const c = caseById(s, m[1]!); c.locked = b.locked; log(c, b.locked ? "case_locked" : "case_unlocked"); return null; }],
+  ["POST", /^\/api\/admin\/applications\/([^/]+)\/decline$/, (s, m) => { const a = s.applications.find((x) => x.id === m[1]) ?? fail("신청을 찾을 수 없습니다."); a.status = "declined"; a.decided_at = nowIso(); return null; }],
+
+  // ── 건축사사무소 ──
+  ["GET", /^\/api\/partner\/overview$/, (s) => {
+    const ids = myOfficeIds(s);
+    const settings = { case_auto_assign: !!s.settings.case_auto_assign, partner_terms_version: String(s.settings.partner_terms_version), office_auto_approve: !!s.settings.office_auto_approve };
+    const calls = s.cases.filter((c) => c.stage === "submitted" && !c.locked).map((c) => {
+      const mine = s.applications.find((a) => a.case_id === c.id && ids.includes(a.office_id) && a.status !== "withdrawn");
+      return {
+        case_id: c.id, case_no: c.case_no, address_public: c.address_public, sido: c.sido, sigungu: c.sigungu, building_type: c.building_type,
+        violation_summary: c.violation_summary, est_violation_area: c.est_violation_area, completed_by_cutoff: c.completed_by_cutoff, created_at: c.created_at,
+        self_check_total: c.intake?.selfCheck?.result?.estimate?.total ?? null, self_check_verdict: c.intake?.selfCheck?.result?.eligibility?.verdict ?? null,
+        my_application_id: mine?.id ?? null, my_application_status: mine?.status ?? null,
+      };
+    });
+    return {
+      me: me(s), settings,
+      offices: s.offices.filter((o) => ids.includes(o.id)).map(({ members, ...o }: any) => ({ ...o, office_members: members })),
+      calls,
+      applications: s.applications.filter((a) => ids.includes(a.office_id)),
+      cases: s.cases.filter((c) => ids.includes(c.office_id)).map((c) => ({ ...c, contracts: c.contract ? { citizen_signed_at: c.contract.citizen_signed_at } : null })),
+    };
+  }],
+  ["POST", /^\/api\/partner\/apply$/, (s, _m, b) => {
+    const c = caseById(s, b.caseId);
+    if (c.stage !== "submitted") fail("이미 배정된 사건입니다.");
+    const a = { id: newId(s, "ap"), case_id: c.id, office_id: b.officeId, case_no: c.case_no, address_public: c.address_public, note: b.note ?? null, est_fee_krw: b.estFeeKrw ?? null, earliest_visit: b.earliestVisit ?? null, status: "pending", created_at: nowIso(), decided_at: null };
+    s.applications.unshift(a);
+    log(c, "application_submitted", { office: officeById(s, b.officeId).name });
+    if (s.settings.case_auto_assign) { assign(s, c, b.officeId); return { application_id: a.id, assigned: true }; }
+    return { application_id: a.id, assigned: false };
+  }],
+  ["POST", /^\/api\/partner\/applications\/([^/]+)\/withdraw$/, (s, m) => { const a = s.applications.find((x) => x.id === m[1]) ?? fail("신청을 찾을 수 없습니다."); a.status = "withdrawn"; a.decided_at = nowIso(); return null; }],
+  ["POST", /^\/api\/partner\/terms$/, (s, _m, b) => { const o = officeById(s, b.officeId); o.partner_terms_version = b.version; o.partner_terms_accepted_at = nowIso(); return null; }],
+  ["POST", /^\/api\/partner\/offices\/([^/]+)$/, (s, m, b) => { const o = officeById(s, m[1]!); Object.assign(o, { address: b.address, phone: b.phone, service_sigungu: b.serviceSigungu, intro: b.intro }); return null; }],
+  ["POST", /^\/api\/partner\/offices\/([^/]+)\/invite$/, () => ({ code: "DEMO-2026" })],
+  ["POST", /^\/api\/partner\/offices\/([^/]+)\/leave$/, () => fail("데모에서는 사무소를 나갈 수 없습니다.")],
+  ["POST", /^\/api\/partner\/join$/, () => fail("데모에서는 초대 코드 합류를 쓸 수 없습니다.")],
+  ["POST", /^\/api\/offices$/, () => fail("데모 계정은 이미 예시 사무소에 소속되어 있습니다.")],
+
+  // ── 사건 ──
+  ["GET", /^\/api\/cases\/([^/]+)$/, (s, m) => {
+    const c = caseById(s, m[1]!);
+    const { contact, contract, files, log: lg, mine: _x, ...row } = c;
+    return { case: row, contact, contract, files, log: lg };
+  }],
+  ["POST", /^\/api\/cases\/([^/]+)\/contract$/, (s, m, b) => {
+    const c = caseById(s, m[1]!);
+    if (c.stage !== "claimed") fail("수임한 사건에만 계약을 제안할 수 있습니다.");
+    c.contract = { fee_krw: b.feeKrw, scope: b.scope, terms_version: b.termsVersion, architect_signed_at: nowIso(), citizen_signed_at: null };
+    log(c, "contract_proposed", { fee_krw: b.feeKrw }); return null;
+  }],
+  ["POST", /^\/api\/cases\/([^/]+)\/contract\/sign$/, (s, m, b) => {
+    const c = caseById(s, m[1]!);
+    if (!c.contract) fail("제안된 계약이 없습니다.");
+    if (c.contract.fee_krw !== b.feeSeen) fail("계약 금액이 바뀌었습니다. 새로 고침 후 다시 확인해 주세요.");
+    c.contract.citizen_signed_at = nowIso(); c.stage = "contracted"; log(c, "contract_signed"); return null;
+  }],
+  ["POST", /^\/api\/cases\/([^/]+)\/stage$/, (s, m, b) => {
+    const c = caseById(s, m[1]!);
+    if (!canTransition(c.stage as Stage, b.to as Stage, "admin")) fail("이 단계로 바꿀 수 없습니다.");
+    log(c, "stage_changed", { from: c.stage, to: b.to });
+    c.stage = b.to; if (b.to === "filed") c.filed_at = b.filedAt ?? kstToday();
+    return null;
+  }],
+  ["POST", /^\/api\/cases\/([^/]+)\/release$/, (s, m) => { const c = caseById(s, m[1]!); c.office_id = null; c.stage = "submitted"; c.contract = null; log(c, "case_released"); return null; }],
+  ["POST", /^\/api\/cases\/([^/]+)\/withdraw$/, (s, m) => { const c = caseById(s, m[1]!); c.stage = "withdrawn"; log(c, "stage_changed", { to: "withdrawn" }); return null; }],
+  ["PUT", /^\/api\/cases\/([^/]+)\/survey$/, (s, m, b) => {
+    const c = caseById(s, m[1]!);
+    const eligibility = checkEligibility(b.eligibility);
+    const est = b.estimate ? { ...b.estimate, asOfDate: b.estimate.asOfDate ?? c.filed_at ?? kstToday() } : null;
+    const estimate = est ? estimateCase(est) : null;
+    c.eligibility = { input: b.eligibility, result: eligibility }; c.building_type = b.eligibility.buildingType;
+    if (b.building) c.building = b.building;
+    if (est) { c.estimate_inputs = est; c.estimate = estimate; c.est_violation_area = est.items.reduce((a: number, x: any) => a + x.areaSqm, 0); }
+    log(c, "survey_saved"); return { eligibility, estimate };
+  }],
+
+  // ── 민원인 ──
+  ["GET", /^\/api\/my-cases$/, (s) => ({ signedIn: true, cookieCases: [], accountCases: s.cases.filter((c) => c.mine).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((c) => citizenView(s, c)), canLinkCookieCases: false })],
+  ["POST", /^\/api\/cases$/, (s, _m, b) => {
+    const n = s.cases.length + 1;
+    const sc = b.selfCheck && (b.selfCheck.eligibility || b.selfCheck.estimate) ? {
+      input: b.selfCheck,
+      result: {
+        eligibility: b.selfCheck.eligibility ? checkEligibility(b.selfCheck.eligibility) : null,
+        estimate: b.selfCheck.estimate ? estimateCase({ ...b.selfCheck.estimate, asOfDate: b.selfCheck.estimate.asOfDate ?? kstToday() }) : null,
+      },
+    } : undefined;
+    const c: any = {
+      id: newId(s, "c"), case_no: `D-2026-${String(n).padStart(4, "0")}`, stage: "submitted", address: b.address,
+      address_public: String(b.address).replace(/\s\d[\d-]*(\s.*)?$/, " ***"), sido: b.sido ?? b.parcel?.sidoName ?? null, sigungu: b.sigungu ?? b.parcel?.sigunguName ?? null,
+      building_type: b.buildingType ?? null, violation_summary: b.violationSummary ?? "", est_violation_area: b.estViolationArea ?? null,
+      completed_by_cutoff: b.completedByCutoff ?? "unknown", locked: false, submitted_anonymously: false, filed_at: null, office_id: null,
+      created_at: nowIso(), updated_at: nowIso(), parcel: b.parcel ?? null, pnu: b.parcel?.pnu ?? null, mine: true,
+      intake: { note: b.note ?? null, ...(b.parcel ? { parcel: b.parcel } : {}), ...(sc ? { selfCheck: sc } : {}) },
+      building: {}, eligibility: null, estimate_inputs: null, estimate: null,
+      contact: { owner_name: b.ownerName, owner_phone: b.ownerPhone, owner_address: null }, contract: null, files: [], log: [],
+    };
+    log(c, "case_submitted");
+    s.cases.unshift(c);
+    return { id: c.id, caseNo: c.case_no, via: "account" };
+  }],
+];
+
+/** 데모 상태로 요청을 처리. 처리할 수 없는 경로는 실제 서버로 보내지 않고 오류로 끝냄 (실수로 실제 DB에 쓰지 않도록) */
+export async function demoApi(url: string, method: string, body: unknown): Promise<unknown> {
+  const path = url.split("#")[0]!;
+  const p = path.split("?")[0]!;
+  const s = load();
+  // 대장 조회: 지번이 있는 사건이면 공공데이터 조회를 그대로 씀
+  const reg = p.match(/^\/api\/cases\/([^/]+)\/registry$/);
+  if (reg) {
+    const c = caseById(s, reg[1]!);
+    const parcel = (body as any)?.parcel ?? c.parcel;
+    if (!parcel) fail("예시 사건에는 지번이 없어 대장을 불러올 수 없습니다. 1분 자가진단에서 주소를 골라 새로 접수한 사건으로 해 보세요.");
+    const res = await fetch("/api/lookup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ parcel }) });
+    const j = await res.json();
+    if (!j.ok) fail(j.message ?? "대장을 불러오지 못했습니다.");
+    c.parcel = parcel; c.pnu = parcel.pnu; log(c, "registry_pulled"); save(s);
+    return j.data;
+  }
+  for (const [m, re, h] of routes) {
+    if (m !== method) continue;
+    const mm = p.match(re);
+    if (!mm) continue;
+    const out = h(s, mm, body ?? {});
+    if (method !== "GET") save(s);
+    return JSON.parse(JSON.stringify(out ?? null));
+  }
+  return fail("데모에서는 이 기능을 쓸 수 없습니다.");
+}
+
+/** 파일 목록 (사건 첨부·사무소 서류): 데모에서는 이름만 기록하고 실제로 올리지 않음 */
+export function demoAddFile(caseId: string, f: { name: string; type: string; size: number }, kind: string) {
+  const s = load(); const c = caseById(s, caseId);
+  c.files.push({ id: newId(s, "f"), kind, storage_path: `demo/${f.name}`, file_name: f.name.slice(0, 200), mime_type: f.type || null, size_bytes: f.size, uploaded_by: DEMO_UID, created_at: nowIso() });
+  save(s);
+}
+export function demoRemoveFile(caseId: string, fileId: string) { const s = load(); const c = caseById(s, caseId); c.files = c.files.filter((f: any) => f.id !== fileId); save(s); }
+export function demoOfficeDocs(officeId: string) { return load().officeDocs[officeId] ?? []; }
+export function demoAddOfficeDoc(officeId: string, f: { name: string; size: number }) { const s = load(); (s.officeDocs[officeId] ??= []).push({ name: f.name, size: f.size, created_at: nowIso() }); save(s); }
+export function demoRemoveOfficeDoc(officeId: string, name: string) { const s = load(); s.officeDocs[officeId] = (s.officeDocs[officeId] ?? []).filter((d) => d.name !== name); save(s); }
+export { O1 };

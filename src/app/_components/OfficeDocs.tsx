@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { isDemoClient } from "@/demo/flag";
 import { fmtDateTime } from "./api";
 
 const BUCKET = "office-docs";
@@ -24,6 +25,11 @@ export default function OfficeDocs({ officeId, readOnly = false }: { officeId: s
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
+    if (isDemoClient()) {
+      const { demoOfficeDocs } = await import("@/demo/router");
+      setFiles(demoOfficeDocs(officeId).map((d) => ({ name: d.name, created_at: d.created_at, metadata: { size: d.size } }) as unknown as Obj));
+      return;
+    }
     const r = await supabaseBrowser().storage.from(BUCKET).list(officeId, { sortBy: { column: "created_at", order: "asc" } });
     if (r.error) { setError("서류 목록을 불러오지 못했습니다."); setFiles([]); return; }
     setFiles((r.data as Obj[]).filter((f) => f.name && !f.name.startsWith(".")));
@@ -33,6 +39,11 @@ export default function OfficeDocs({ officeId, readOnly = false }: { officeId: s
   async function upload(list: FileList | null) {
     if (!list?.length) return;
     setError("");
+    if (isDemoClient()) {
+      const { demoAddOfficeDoc } = await import("@/demo/router");
+      for (const f of Array.from(list).slice(0, 5)) demoAddOfficeDoc(officeId, { name: `${kind}-${f.name}`, size: f.size });
+      load(); return;
+    }
     const sb = supabaseBrowser();
     for (const f of Array.from(list).slice(0, 5)) {
       if (f.size > MAX) { setError(`${f.name}: 10MB를 넘는 파일은 올릴 수 없습니다.`); continue; }
@@ -48,6 +59,7 @@ export default function OfficeDocs({ officeId, readOnly = false }: { officeId: s
   }
 
   async function open(name: string) {
+    if (isDemoClient()) { setError("데모에서는 파일 이름만 기록되고 실제 파일은 올라가지 않습니다."); return; }
     const r = await supabaseBrowser().storage.from(BUCKET).createSignedUrl(`${officeId}/${name}`, 300);
     if (r.error || !r.data) { setError("파일을 열지 못했습니다."); return; }
     window.open(r.data.signedUrl, "_blank", "noopener");
@@ -55,6 +67,7 @@ export default function OfficeDocs({ officeId, readOnly = false }: { officeId: s
 
   async function remove(name: string) {
     if (!window.confirm("이 서류를 삭제합니다. 되돌릴 수 없습니다.")) return;
+    if (isDemoClient()) { const { demoRemoveOfficeDoc } = await import("@/demo/router"); demoRemoveOfficeDoc(officeId, name); load(); return; }
     const r = await supabaseBrowser().storage.from(BUCKET).remove([`${officeId}/${name}`]);
     if (r.error || !r.data?.length) { setError("삭제할 수 없습니다 (직접 올린 파일만 삭제 가능)."); return; }
     load();

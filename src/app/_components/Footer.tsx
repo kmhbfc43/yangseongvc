@@ -8,6 +8,7 @@ export default function Footer() {
       <div className="pub">
         <div className="links">
           <Link href="/check">1분 자가진단</Link>
+          <Link href="/diagnosis">정밀진단</Link>
           <Link href="/calc">자세히 계산하기</Link>
           <Link href="/my">내 접수</Link>
           <Link href="/partner">건축사사무소 참여</Link>

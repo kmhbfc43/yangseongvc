@@ -4,7 +4,7 @@ import { supabaseForRequest } from "@/lib/supabase/server";
 
 /** Only same-site paths, so the login link can't be turned into an open redirect. */
 function safeNext(v: string | null): string {
-  return v && v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : "/";
+  return v && v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : "/go";
 }
 
 /**

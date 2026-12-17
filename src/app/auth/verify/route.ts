@@ -10,8 +10,8 @@ function safeNext(v: string): string {
     const u = new URL(v, "https://x.invalid");
     const inner = u.searchParams.get("next");
     const path = u.pathname === "/auth/callback" && inner ? inner : u.pathname + u.search;
-    return path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\") && path !== "/auth/confirm" ? path : "/partner";
-  } catch { return "/partner"; }
+    return path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\") && path !== "/auth/confirm" ? path : "/go";
+  } catch { return "/go"; }
 }
 
 /** 로그인 확인 버튼(POST)에서만 일회용 토큰을 씀 */
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   const tokenHash = String(form.get("token_hash") ?? "");
   const type = String(form.get("type") ?? "email") as EmailOtpType;
   const rawNext = String(form.get("next") ?? "");
-  const next = rawNext ? safeNext(rawNext) : "/partner";
+  const next = rawNext ? safeNext(rawNext) : "/go";
   const origin = new URL(req.url).origin;
   if (!tokenHash || !TYPES.includes(type)) return NextResponse.redirect(new URL("/login?error=link", origin), 303);
   const sb = await supabaseForRequest();

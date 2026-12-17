@@ -357,7 +357,7 @@ export default function EasyCheck() {
 
         <div className="nav">
           <button className="btn line" onClick={restart}>처음부터 다시</button>
-          <Link className="btn line" href="/calc">자세히 계산하기</Link>
+          <Link className="btn line" href="/diagnosis">정밀진단으로 자세히</Link>
         </div>
         <p className="why">이 결과는 입력하신 답을 바탕으로 한 참고용입니다. 최종 판단과 금액은 건축사의 현장조사와 관할 구청 심의로 정해집니다.</p>
       </div>

@@ -65,6 +65,7 @@ export default function Home() {
           </p>
           <div className="cta">
             <Link className="btn big" href="/check">1분 자가진단 시작</Link>
+            <Link className="btn big line" href="/diagnosis">정밀진단</Link>
             <Link className="btn big line" href="/my">내 접수 확인</Link>
           </div>
           <p className="deadline">
