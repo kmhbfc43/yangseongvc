@@ -101,6 +101,8 @@ export interface SurveyMode {
   onSaved?: () => void;
   caseNo?: string;
   officeName?: string;
+  /** 등록한 건축사 도장·서명 (결과서 서명란에 찍음) */
+  seal?: string | null;
   /** 저장 뒤 사건을 다음 단계로 넘기는 버튼 (CaseWorkspace가 확인창과 함께 처리) */
   next?: { label: string; run: () => void };
 }
@@ -372,7 +374,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
     return (
       <>
         <SurveySheet form={snapshot()} eligibility={preview?.eligibility ?? null} estimate={preview?.estimate ?? null} loading={busy && !preview}
-          meta={{ caseNo: survey?.caseNo, address: survey?.address ?? "", officeName: survey?.officeName }} />
+          meta={{ caseNo: survey?.caseNo, address: survey?.address ?? "", officeName: survey?.officeName }} seal={survey?.seal} />
 
         <div className="actions no-print sv-confirm">
           <button className="btn ghost" onClick={() => goSub(3)}>이전</button>

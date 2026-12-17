@@ -11,6 +11,7 @@ import { STRUCTURES } from "@/domain/stdValueTables";
 import { KIND_LABEL, TYPE_LABEL, VERDICT_TEXT, ZONE_LABEL } from "./labels";
 import { SURVEY_STEPS, type FormState } from "./selfCheckForm";
 import { itemHasOwn, liveBreakdown } from "./StdValueEditor";
+import { SignLine } from "./OfficeSeal";
 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
@@ -41,8 +42,8 @@ function derive(form: FormState) {
 }
 
 /* ───────────── 현장조사서 ───────────── */
-export function SurveySheet({ form, eligibility, estimate, meta, loading }: {
-  form: FormState; eligibility: EligibilityResult | null; estimate: CaseEstimate | null; meta: DocMeta; loading?: boolean;
+export function SurveySheet({ form, eligibility, estimate, meta, loading, seal }: {
+  form: FormState; eligibility: EligibilityResult | null; estimate: CaseEstimate | null; meta: DocMeta; loading?: boolean; seal?: string | null;
 }) {
   const { vs, legal, total, computed } = derive(form);
   const bb = computed ? liveBreakdown(form.std, "housing", form.asOfDate) : null;
@@ -121,7 +122,7 @@ export function SurveySheet({ form, eligibility, estimate, meta, loading }: {
           ))}
         </tbody>
       </table>
-      <p className="sheet-sign">건축사 ____________________ (서명 또는 인)</p>
+      <SignLine label="건축사" seal={seal} />
       <p className="small muted">예상 금액은 입력값으로 계산한 예비 산정이며, 최종 금액은 시·군·구청 부과로 정해집니다.</p>
     </section>
   );
@@ -142,8 +143,8 @@ function Money({ estimate: est }: { estimate: CaseEstimate }) {
 }
 
 /* ───────────── 신고서 작성 자료 ───────────── */
-export function ReportDraft({ form, meta, owner, reg, filedAt }: {
-  form: FormState; meta: DocMeta; owner: { name: string; phone: string; address: string | null } | null; reg: RegistryForms | null; filedAt: string | null;
+export function ReportDraft({ form, meta, owner, reg, filedAt, seal }: {
+  form: FormState; meta: DocMeta; owner: { name: string; phone: string; address: string | null } | null; reg: RegistryForms | null; filedAt: string | null; seal?: string | null;
 }) {
   const { vs, legal, added, total } = derive(form);
   const ymd = (s: string | null | undefined) => (s && /^\d{8}$/.test(s) ? `${s.slice(0, 4)}.${s.slice(4, 6)}.${s.slice(6)}` : s ?? "");
@@ -196,7 +197,7 @@ export function ReportDraft({ form, meta, owner, reg, filedAt }: {
         <dt>2023.12.31 이전 완공</dt><dd>{form.completed === "yes" ? "예 (증빙 첨부)" : form.completed === "no" ? "아니오" : "확인 필요"}</dd>
         {filedAt && <><dt>신고 접수일</dt><dd>{filedAt}</dd></>}
       </dl>
-      <p className="sheet-sign">작성 건축사 ____________________ (서명 또는 인)</p>
+      <SignLine label="작성 건축사" seal={seal} />
     </section>
   );
 }
@@ -216,7 +217,7 @@ const REVIEW_DOCS: { key: string; title: string; kinds: string[]; when?: (f: For
   { key: "paid", title: "이행강제금 납부 확인 (체납이 있으면 완납 증명)", kinds: ["other"], when: (f) => (num(f.priorCount) || 0) > 0 || f.unpaid === "yes" },
 ];
 
-export function ReviewDocs({ form, files, meta }: { form: FormState; files: { kind: string; file_name: string }[]; meta: DocMeta }) {
+export function ReviewDocs({ form, files, meta, seal }: { form: FormState; files: { kind: string; file_name: string }[]; meta: DocMeta; seal?: string | null }) {
   const rows = REVIEW_DOCS.filter((d) => !d.when || d.when(form));
   return (
     <section className="card survey-sheet">
@@ -238,13 +239,13 @@ export function ReviewDocs({ form, files, meta }: { form: FormState; files: { ki
           })}
         </tbody>
       </table>
-      <p className="sheet-sign">확인 건축사 ____________________ (서명 또는 인)</p>
+      <SignLine label="확인 건축사" seal={seal} />
     </section>
   );
 }
 
 /* ───────────── 양성화 검토 체크리스트 ───────────── */
-export function Checklist({ form, eligibility, estimate, meta }: { form: FormState; eligibility: EligibilityResult | null; estimate: CaseEstimate | null; meta: DocMeta }) {
+export function Checklist({ form, eligibility, estimate, meta, seal }: { form: FormState; eligibility: EligibilityResult | null; estimate: CaseEstimate | null; meta: DocMeta; seal?: string | null }) {
   const { total } = derive(form);
   const pill = (v: string) => <span className={`pill ${v === "eligible" ? "ok" : v === "ineligible" ? "bad" : "warn"}`} style={{ marginLeft: 0 }}>{v === "eligible" ? "충족" : v === "ineligible" ? "부적합" : "확인 필요"}</span>;
   const manual: [string, string][] = [
@@ -289,7 +290,7 @@ export function Checklist({ form, eligibility, estimate, meta }: { form: FormSta
       {eligibility && eligibility.conditions.length > 0 && (
         <><h3>승인 조건</h3><ul>{eligibility.conditions.map((c) => <li key={c}>{c}</li>)}</ul></>
       )}
-      <p className="sheet-sign">검토 건축사 ____________________ (서명 또는 인) &nbsp; 검토일 ________</p>
+      <SignLine label="검토 건축사" seal={seal} extra={<> &nbsp; 검토일 {today()}</>} />
     </section>
   );
 }
@@ -304,12 +305,14 @@ export function printOnlySheet() {
   window.print();
 }
 
-export function CaseDocuments({ form, eligibility, estimate, meta, owner, files, filedAt, loadRegistry }: {
+export function CaseDocuments({ form, eligibility, estimate, meta, owner, files, filedAt, loadRegistry, seal }: {
   form: FormState | null; eligibility: EligibilityResult | null; estimate: CaseEstimate | null; meta: DocMeta;
   owner: { name: string; phone: string; address: string | null } | null; files: { kind: string; file_name: string }[]; filedAt: string | null;
-  loadRegistry: () => Promise<RegistryForms | null>;
+  loadRegistry: () => Promise<RegistryForms | null>; seal?: string | null;
 }) {
   const [open, setOpen] = useState<DocKind | null>(null);
+  const [stamp, setStamp] = useState(true);
+  const useSeal = stamp && seal ? seal : null;
   const [reg, setReg] = useState<RegistryForms | null | undefined>(undefined);
   const [regErr, setRegErr] = useState("");
   const saved = !!(form && (eligibility || estimate));
@@ -350,13 +353,15 @@ export function CaseDocuments({ form, eligibility, estimate, meta, owner, files,
           <div className="actions no-print" style={{ justifyContent: "flex-start", margin: "0 0 10px" }}>
             <button className="btn" onClick={printOnlySheet}>인쇄 / PDF 저장</button>
             <button className="btn ghost" onClick={() => setOpen(null)}>닫기</button>
+            {seal ? <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={stamp} onChange={(e) => setStamp(e.target.checked)} />도장·서명 넣기</label>
+              : <span className="small muted">도장·서명은 「건축사 → 사무소 정보」에서 등록합니다</span>}
             {open === "report" && reg === undefined && <span className="small muted">건축물대장 불러오는 중…</span>}
             {open === "report" && regErr && <span className="small muted">대장을 불러오지 못해 빈칸으로 둡니다 ({regErr})</span>}
           </div>
-          {open === "survey" && <SurveySheet form={form} eligibility={eligibility} estimate={estimate} meta={meta} />}
-          {open === "report" && <ReportDraft form={form} meta={meta} owner={owner} reg={reg ?? null} filedAt={filedAt} />}
-          {open === "review" && <ReviewDocs form={form} files={files} meta={meta} />}
-          {open === "checklist" && <Checklist form={form} eligibility={eligibility} estimate={estimate} meta={meta} />}
+          {open === "survey" && <SurveySheet form={form} eligibility={eligibility} estimate={estimate} meta={meta} seal={useSeal} />}
+          {open === "report" && <ReportDraft form={form} meta={meta} owner={owner} reg={reg ?? null} filedAt={filedAt} seal={useSeal} />}
+          {open === "review" && <ReviewDocs form={form} files={files} meta={meta} seal={useSeal} />}
+          {open === "checklist" && <Checklist form={form} eligibility={eligibility} estimate={estimate} meta={meta} seal={useSeal} />}
         </>
       )}
     </>

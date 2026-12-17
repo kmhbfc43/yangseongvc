@@ -6,6 +6,7 @@ import type { Application, OpenCall, PartnerOffice } from "@/server/partner";
 import type { Me } from "@/server/me";
 import { api, fmtDateTime, won } from "../_components/api";
 import { StagePill } from "../_components/StageBar";
+import OfficeSeal from "../_components/OfficeSeal";
 import OfficeDocs from "../_components/OfficeDocs";
 import { ARCHITECT_NEXT, JourneyStrip, NextSteps, StageFilter, stageFilterMatch, type StageFilterValue } from "../_components/Journey";
 
@@ -225,6 +226,10 @@ function OfficePanel({ o, me, termsVersion, onChanged }: { o: PartnerOffice; me:
       <h3>자격 서류</h3>
       <p className="small muted" style={{ marginTop: 0 }}>건축사 자격등록증과 건축사사무소 개설신고확인증 사본을 올려 주세요. 운영 사무소가 확인한 뒤 승인합니다.</p>
       <OfficeDocs officeId={o.id} />
+
+      <h3>날인용 도장·서명</h3>
+      <p className="small muted" style={{ marginTop: 0 }}>현장조사서·신고서 작성 자료·심의도서 목록·체크리스트를 인쇄할 때 서명란에 찍힙니다.</p>
+      <OfficeSeal officeId={o.id} />
 
       <h3>소속 건축사 ({o.office_members.length})</h3>
       <ul style={{ margin: "0 0 10px", paddingLeft: 18 }}>

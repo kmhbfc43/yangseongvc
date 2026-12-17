@@ -604,3 +604,13 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .stagebar .btn { display: grid; justify-items: center; gap: 2px; padding: 10px 8px; line-height: 1.25; }
 .stagebar .btn small { font-size: 12px; font-weight: 500; opacity: .8; }
 .stagebar .btn:disabled { opacity: .45; }
+
+/* 날인 */
+.seal-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.seal-preview { width: 120px; height: 80px; border: 1px dashed var(--line); border-radius: 8px; display: grid; place-items: center; background: #fff; }
+.seal-preview img { max-width: 108px; max-height: 70px; }
+.signpad canvas { width: 100%; max-width: 480px; height: 180px; border: 1px solid var(--line); border-radius: 8px; background: #fff; touch-action: none; display: block; margin-top: 10px; }
+.sheet-sign { position: relative; }
+.sign-slot { position: relative; display: inline-block; margin-left: 6px; }
+.sign-img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: 64px; max-width: 120px; pointer-events: none; mix-blend-mode: multiply; }
+.sheet-sign:has(.sign-img) { padding: 20px 0; }

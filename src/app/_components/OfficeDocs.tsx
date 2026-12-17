@@ -32,7 +32,7 @@ export default function OfficeDocs({ officeId, readOnly = false }: { officeId: s
     }
     const r = await supabaseBrowser().storage.from(BUCKET).list(officeId, { sortBy: { column: "created_at", order: "asc" } });
     if (r.error) { setError("서류 목록을 불러오지 못했습니다."); setFiles([]); return; }
-    setFiles((r.data as Obj[]).filter((f) => f.name && !f.name.startsWith(".")));
+    setFiles((r.data as Obj[]).filter((f) => f.name && !f.name.startsWith(".") && !f.name.startsWith("seal-")));
   }, [officeId]);
   useEffect(() => { load(); }, [load]);
 
