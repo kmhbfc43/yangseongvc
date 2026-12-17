@@ -125,9 +125,25 @@ details summary { cursor: pointer; color: var(--brand); font-size: 14px; }
 
 footer.site { color: var(--faint); font-size: 12px; margin-top: 28px; }
 
+.print-only { display: none; }
+.share-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.share-btns .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: 1 1 200px; }
 @media print {
-  body { background: #fff; }
-  .no-print, .steps { display: none !important; }
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff; font-size: 13px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .no-print, .steps, nav.top, .demo-bar, .dock, .quiz .nav, .pmap details.cad, .pmap-bar { display: none !important; }
+  .print-only { display: block; }
+  .print-head { display: flex; justify-content: space-between; gap: 12px; border-bottom: 2px solid var(--ink); padding-bottom: 6px; margin-bottom: 14px; font-size: 13px; }
+  .quiz .verdict { break-inside: avoid; margin: 0 0 10px; padding: 12px 16px; }
+  .quiz .verdict h2 { font-size: 18px; margin: 6px 0; }
+  .quiz .card { margin: 0 0 10px; padding: 0 0 8px; }
+  .quiz .card h2, .quiz .card h3, .line-group h3 { break-after: avoid; }
+  .line-group tr, .reasons li, .docs li { break-inside: avoid; }
+  .quiz .money { font-size: 26px; margin: 4px 0; }
+  .quiz .docs li { padding: 2px 0; }
+  .quiz .why { margin: 6px 0 0; }
+  details.lines > summary { list-style: none; font-weight: 700; color: var(--ink); }
+  .quiz { max-width: none; padding: 0; }
   .card { border: 0; padding: 0 0 12px; }
   details { display: block; }
   details > * { display: block; }

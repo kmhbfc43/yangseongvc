@@ -11,6 +11,7 @@ import { api } from "../_components/api";
 import { cleanAddressQuery } from "@/addressQuery";
 import { structureFromRegister, type StructureKey } from "@/domain/stdValueTables";
 import { Picto } from "../_components/Pictos";
+import { PrintHead, ResultShare, shareLink, shareText } from "../_components/ResultShare";
 
 type StepId = "address" | "violations" | "building" | "completed" | "size" | "half" | "area" | "paid";
 
@@ -278,8 +279,19 @@ export default function EasyCheck() {
       a.violations.filter((v) => v !== "unknown").map((v) => VIOLATION_LABEL[v]).join(", ") || "위반 내용 모름",
       a.area !== "unknown" ? `넓이 ${areaLabel(a.area)}` : "",
     ].filter(Boolean).join(" · ");
+    const sendText = shareText([
+      "[양성화 1분 자가진단 결과]",
+      reg?.roadAddr && `주소: ${reg.roadAddr}`,
+      `판정: ${vt.badge} — ${vt.title}`,
+      `위반: ${summary}`,
+      result.cost && `예상 법정 비용: ${range(result.cost.total)} (과태료 ${range(result.cost.fine)}, 취득세 등 ${range(result.cost.tax)})`,
+      result.cost && "건축사 보수는 별도입니다.",
+      "※ 입력한 답으로 계산한 참고용 결과입니다. 최종 판단은 관할 시·군·구청이 합니다.",
+      `직접 해 보기: ${shareLink("/check")}`,
+    ]);
     return (
       <div className="quiz" ref={top}>
+        <PrintHead kind="1분 자가진단" />
         <div className={`verdict ${result.verdict}`} role="status">
           <div className="head"><span className="badge">{vt.badge}</span></div>
           <h2>{vt.title}</h2>
@@ -312,9 +324,11 @@ export default function EasyCheck() {
           )}
         </section>
 
+        <ResultShare title="양성화 자가진단 결과" text={sendText} />
+
         <section className="card">
           <h2>미리 준비하면 좋은 것</h2>
-          <p className="small muted" style={{ margin: "0 0 4px" }}>준비한 것을 체크해 두세요. 이 창을 닫기 전까지 기억합니다.</p>
+          <p className="small muted no-print" style={{ margin: "0 0 4px" }}>준비한 것을 체크해 두세요. 이 창을 닫기 전까지 기억합니다.</p>
           <ul className="docs">{result.documents.map((d) => (
             <li key={d}><label>
               <input type="checkbox" checked={ready.has(d)} onChange={() => setReady((s) => { const n = new Set(s); if (n.has(d)) n.delete(d); else n.add(d); return n; })} />

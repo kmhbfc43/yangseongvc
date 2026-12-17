@@ -7,6 +7,7 @@ import { api } from "../_components/api";
 import ApplyForm from "../_components/ApplyForm";
 import ParcelMap from "../_components/ParcelMap";
 import { Picto, type PictoName } from "../_components/Pictos";
+import { PrintHead, ResultShare, shareLink, shareText } from "../_components/ResultShare";
 import { cleanAddressQuery } from "@/addressQuery";
 import type { FormState, Kind, LandRight } from "../_components/selfCheckForm";
 
@@ -256,8 +257,21 @@ export default function Diagnosis() {
       ["과태료 (특정건축물법 제9조)", e.fine.lines, e.fine.total],
       ["취득세 등", e.tax.lines, e.tax.total],
     ] as [string, { label: string; amount: number; formula?: string }[], number][] : [];
+    const costShown = e && r.eligRes.verdict !== "ineligible";
+    const sendText = shareText([
+      "[양성화 정밀진단 결과]",
+      w.roadAddr && `주소: ${w.roadAddr}`,
+      typeLabel && `건물: ${typeLabel}`,
+      `판정: ${v[1]} — ${v[2]}`,
+      summary && `위반: ${summary}`,
+      costShown && `예상 부담금: ${manwon(e.total)} (과태료 ${manwon(e.fine.total)}, 취득세 등 ${manwon(e.tax.total)}${e.parking.cost ? `, 주차장 ${manwon(e.parking.cost)}` : ""})`,
+      costShown && "건축사 보수는 별도입니다.",
+      "※ 입력한 내용으로 계산한 참고용 결과입니다. 최종 금액은 현장조사와 시·군·구청 고지로 정해집니다.",
+      `직접 해 보기: ${shareLink("/diagnosis")}`,
+    ]);
     return (
       <div className="quiz" ref={top}>
+        <PrintHead kind="정밀진단" />
         <div className={`verdict ${v[0]}`} role="status">
           <div className="head"><span className="badge">{v[1]}</span><span className="small muted">정밀진단</span></div>
           <h2>{v[2]}</h2>
@@ -306,6 +320,8 @@ export default function Diagnosis() {
           </>)}
           <p className="small muted" style={{ marginTop: 12 }}>건축사 계산기와 같은 방식으로 계산한 참고 금액입니다. 최종 금액은 현장조사와 시·군·구청 고지로 정해집니다.</p>
         </section>
+
+        <ResultShare title="양성화 정밀진단 결과" text={sendText} />
 
         <ApplyForm prefill={{
           parcel: w.parcel, address: w.roadAddr ? `${w.roadAddr} (지번 ${w.jibunAddr})`.slice(0, 200) : "",
