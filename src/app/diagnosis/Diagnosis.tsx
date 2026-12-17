@@ -168,14 +168,17 @@ function compute(w: W) {
     v: 1, buildingType: type, completed: w.completed,
     legalTotal: String(w.legalTotal || ""), legalResi: String(w.allResidential ? w.legalTotal || "" : w.legalResi || ""),
     units: type === "multi_unit" ? [{ unit: "우리 세대", legal: String(w.unitLegal || "") }] : [],
-    violations: items.map((x, i) => ({ id: x.id, label: `${i + 1}. ${V_LABEL[x.type]}`, kind: kindOf(x), area: String(x.area), residential: true, createsFloorArea: ADDS_FLOOR(x.type), previouslyPenalized: penalizedOf(x), unit: type === "multi_unit" ? "우리 세대" : "" })),
+    violations: items.map((x, i) => ({ id: x.id, label: `${i + 1}. ${V_LABEL[x.type]}`, kind: kindOf(x), area: String(x.area), residential: true, createsFloorArea: ADDS_FLOOR(x.type), previouslyPenalized: penalizedOf(x), unit: type === "multi_unit" ? "우리 세대" : "",
+      structure: x.structure !== "same" ? x.structure as StructureKey : "", builtYear: x.year ? String(x.year) : "", ov: { structure: "", residual: "" } })),
     zones: w.zones.map((z) => ({ zone: z, note: "", exceptionApplies: false })),
     nfHousing: nf, nfSince: w.nfSince, detachedMax: "", road: w.road === "ok" ? "4" : w.road === "narrow" ? "2.5" : "",
     landRight: w.landRight, unpaid: w.unpaid, unpaidAmount: w.unpaidAmount ? String(w.unpaidAmount) : "",
     priorCount: String(w.priorCount), priorPaid: String(w.priorPaid), unitIncrease: w.items.some((x) => x.type === "split_units"), asOfDate: "",
-    stdMode: w.stdMode === "official" && w.official > 0 ? "official" : "estimated", official: w.official ? String(w.official) : "", officialYear: "",
-    // 건축사 계산기에는 건물 기준 지수로 옮김 (항목별 구조 차이는 접수 기록의 계산 입력값에 남음)
+    stdMode: w.stdMode === "official" && w.official > 0 ? "official" : "computed", official: w.official ? String(w.official) : "", officialYear: "",
     idx: buildingIdx(w),
+    std: { structure: w.structure, usage: w.building === "ngs_building" ? "commercial" : "housing", landPrice: w.landPrice > 0 ? String(Math.round(w.landPrice)) : "",
+           builtYear: w.builtYear > 0 ? String(w.builtYear) : "", adjustment: "", ov: { structure: "", usage: "", location: "", residual: "" } },
+    confirmed: {},
     ordinanceRate: "", smallReduction: "", aggravation: "", requiredSlots: "", costPerSlot: "",
   };
   return { eligibility, estimate, form, eligRes: checkEligibility(eligibility), estRes: estimate ? estimateCase(estimate) : null, added };

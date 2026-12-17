@@ -1,11 +1,14 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Prefill, SourceStatus } from "@/domain/registry";
 import type { BuildingType, EligibilityResult, ExclusionZone } from "@/domain/eligibility";
 import type { CaseEstimate, Line } from "@/domain/fees";
 import ApplyForm from "./ApplyForm";
 import ParcelMap from "./ParcelMap";
-import { newViolation, type FormState, type Kind, type Unit, type Violation, type YNU, type ZoneRow } from "./selfCheckForm";
+import { emptyStd, newViolation, SURVEY_STEPS, type FormState, type Kind, type StdForm, type Unit, type Violation, type YNU, type ZoneRow } from "./selfCheckForm";
+import { ItemStd, itemHasOwn, itemStdPayload, liveBreakdown, StdEditor, stdPayload } from "./StdValueEditor";
+import { structureFromRegister } from "@/domain/stdValueTables";
+import { isDemoClient } from "@/demo/flag";
 
 /* ───────────────────────── types & labels ───────────────────────── */
 
@@ -55,9 +58,15 @@ const VERDICT_TEXT = {
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const n = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
 const fmtArea = (x: number | null | undefined) => (x == null ? "-" : `${x.toLocaleString("ko-KR")}㎡`);
+const fmtTime = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const fmtDate = (s: string | null) => (s && /^\d{8}$/.test(s) ? `${s.slice(0, 4)}.${s.slice(4, 6)}.${s.slice(6)}` : s ?? "-");
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  // 데모 모드: 사건 저장·대장 불러오기는 이 브라우저의 예시 데이터로 (공공데이터 조회는 그대로)
+  if (isDemoClient()) {
+    const { demoApi, passThrough } = await import("@/demo/router");
+    if (!passThrough(url)) return (await demoApi(url, init?.method ?? "GET", init?.body ? JSON.parse(String(init.body)) : undefined)) as T;
+  }
   const res = await fetch(url, init);
   const json = await res.json().catch(() => ({ ok: false, message: `HTTP ${res.status}` }));
   if (!json.ok) throw new Error(json.message ?? json.error ?? "요청 실패");
@@ -116,6 +125,10 @@ export interface SurveyMode {
   address: string;
   initial: FormState | null;
   onSaved?: () => void;
+  caseNo?: string;
+  officeName?: string;
+  /** 저장 뒤 사건을 다음 단계로 넘기는 버튼 (CaseWorkspace가 확인창과 함께 처리) */
+  next?: { label: string; run: () => void };
 }
 
 export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
@@ -151,7 +164,13 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
   const [unitIncrease, setUnitIncrease] = useState(false);
   const [asOfDate, setAsOfDate] = useState("");
   // 시가표준액
-  const [stdMode, setStdMode] = useState<"estimated" | "official">("estimated");
+  const [stdMode, setStdMode] = useState<FormState["stdMode"]>("computed");
+  const [std, setStd] = useState<StdForm>(emptyStd());
+  // 현장조사 단계 (건축사): 단계마다 「확인」 시각을 남김
+  const [sub, setSub] = useState(0);
+  const [confirmed, setConfirmed] = useState<FormState["confirmed"]>({});
+  const [preview, setPreview] = useState<{ eligibility: EligibilityResult | null; estimate: CaseEstimate | null } | null>(null);
+  const [savedOk, setSavedOk] = useState(false);
   const [official, setOfficial] = useState("");
   const [officialYear, setOfficialYear] = useState("");
   const [idx, setIdx] = useState({ structure: "1", usage: "1", location: "1", residual: "0.8" });
@@ -171,7 +190,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
   function snapshot(): FormState {
     return {
       v: 1, buildingType, completed, legalTotal, legalResi, units, violations, zones, nfHousing, nfSince, detachedMax, road, landRight,
-      unpaid, unpaidAmount, priorCount, priorPaid, unitIncrease, asOfDate, stdMode, official, officialYear, idx,
+      unpaid, unpaidAmount, priorCount, priorPaid, unitIncrease, asOfDate, stdMode, official, officialYear, idx, std, confirmed,
       ordinanceRate, smallReduction, aggravation, requiredSlots, costPerSlot,
     };
   }
@@ -181,11 +200,16 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
     setNfHousing(f.nfHousing); setNfSince(f.nfSince); setDetachedMax(f.detachedMax); setRoad(f.road); setLandRight(f.landRight);
     setUnpaid(f.unpaid); setUnpaidAmount(f.unpaidAmount); setPriorCount(f.priorCount); setPriorPaid(f.priorPaid);
     setUnitIncrease(f.unitIncrease); setAsOfDate(f.asOfDate); setStdMode(f.stdMode); setOfficial(f.official); setOfficialYear(f.officialYear);
-    setIdx(f.idx); setOrdinanceRate(f.ordinanceRate); setSmallReduction(f.smallReduction); setAggravation(f.aggravation);
+    setIdx(f.idx); setStd(f.std); setConfirmed(f.confirmed); setOrdinanceRate(f.ordinanceRate); setSmallReduction(f.smallReduction); setAggravation(f.aggravation);
     setRequiredSlots(f.requiredSlots); setCostPerSlot(f.costPerSlot);
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (survey?.initial) restore(survey.initial); }, [survey?.caseId]);
+  useEffect(() => {
+    if (survey?.initial) restore(survey.initial);
+    // 현장조사: 지수표 값(구조·공시지가·연도)이 비어 있으면 건축물대장·토지 정보를 바로 불러와 자동 적용
+    const s0 = survey?.initial?.std;
+    if (survey && !s0?.landPrice && !s0?.builtYear && !s0?.structure) void pullRegistry();
+  }, [survey?.caseId]);
 
   /* ── survey: pull 건축물대장·토지 for the case and prefill ── */
   async function pullRegistry() {
@@ -233,6 +257,15 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
     const zoneNotes = (p.fields.find((f) => f.key === "zones")?.value as string[] | undefined) ?? [];
     setZones((e.zones ?? []).map((z, i) => ({ zone: z.zone, note: zoneNotes[i] ?? "", exceptionApplies: false })));
     setNfHousing(/근린생활/.test(p.forms.mainPurpose ?? ""));
+    // 시가표준액 지수표: 대장의 구조·사용승인 연도, 토지의 개별공시지가로 채움 (이미 고친 값은 유지)
+    const yr = p.forms.useApprovalDate && /^\d{4}/.test(p.forms.useApprovalDate) ? p.forms.useApprovalDate.slice(0, 4) : "";
+    setStd((x) => ({
+      ...x,
+      structure: x.structure || (structureFromRegister(p.forms.structure) ?? ""),
+      usage: x.usage || (/근린생활/.test(p.forms.mainPurpose ?? "") ? "commercial" : ""),
+      landPrice: x.landPrice || (p.estimateHints.landPricePerSqm != null ? String(Math.round(p.estimateHints.landPricePerSqm)) : ""),
+      builtYear: x.builtYear || yr,
+    }));
   }
 
   function skipLookup() {
@@ -254,7 +287,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
   if (buildingType === "multi_unit" && units.length === 0) missing.push("세대별 전용면적 (세대 추가)");
 
   /* ── step 3: calculate ── */
-  async function calculate() {
+  async function calculate(mode: "save" | "preview" = "save") {
     if (missing.length || !buildingType) return;
     setBusy(true); setError("");
     const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -282,10 +315,12 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
       createsFloorArea: v.createsFloorArea,
       ...(v.kind !== "other" && ordinanceRate ? { ordinanceRate: n(ordinanceRate) } : {}),
       ...(buildingType === "multi_unit" && v.unit ? { smallTestArea: r2(unitAfter(units.find((u) => u.unit === v.unit)!)) } : {}),
+      ...(stdMode === "computed" ? itemStdPayload(v) : {}),
     }));
 
     const stdValue = stdMode === "official" && n(official) > 0
       ? { mode: "official" as const, perSqm: Math.round(n(official)), ...(officialYear ? { valueYear: Math.round(n(officialYear)) } : {}) }
+      : stdMode !== "estimated" ? stdPayload(std, "housing")
       : { mode: "estimated" as const, structureIndex: n(idx.structure) || 1, usageIndex: n(idx.usage) || 1, locationIndex: n(idx.location) || 1, residualRate: Math.min(1, n(idx.residual) || 0.8) };
 
     const estimate = items.length ? {
@@ -309,7 +344,17 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
       ...(unpaid === "yes" && unpaidAmount ? { unpaidPenalties: Math.round(n(unpaidAmount)) } : {}),
     } : undefined;
 
-    const form = snapshot();
+    const form = mode === "save" && survey ? { ...snapshot(), confirmed: { ...confirmed, preview: new Date().toISOString() } } : snapshot();
+    if (mode === "preview") {
+      setBusy(true); setError("");
+      try {
+        setPreview(await api<{ eligibility: EligibilityResult | null; estimate: CaseEstimate | null }>("/api/estimate/preview", {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ eligibility, estimate }),
+        }));
+      } catch (err) { setError((err as Error).message); }
+      finally { setBusy(false); }
+      return;
+    }
     try {
       const data = survey
         ? await api<{ eligibility: EligibilityResult | null; estimate: CaseEstimate | null }>(`/api/cases/${survey.caseId}/survey`, {
@@ -321,7 +366,10 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
           });
       setResult(data);
       setLastInputs({ eligibility, estimate, form });
-      if (survey) { setSavedAt(new Date().toLocaleTimeString("ko-KR")); survey.onSaved?.(); }
+      if (survey) {
+        setSavedAt(new Date().toLocaleTimeString("ko-KR")); setConfirmed(form.confirmed); setPreview(data); setSavedOk(true); survey.onSaved?.();
+        return;
+      }
       setStep(3);
       if (!survey) window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) { setError((err as Error).message); }
@@ -330,6 +378,141 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
 
   const updateViolation = (id: string, patch: Partial<Violation>) => setViolations((vs) => vs.map((v) => (v.id === id ? { ...v, ...patch } : v)));
   const forms = lookup?.prefill.forms;
+
+  /* ── survey steps ── */
+  const subTop = useRef<HTMLOListElement>(null);
+  function goSub(i: number) {
+    if (i === 4) { if (missing.length) return; void calculate("preview"); }
+    setSub(i); setSavedOk(false);
+    requestAnimationFrame(() => subTop.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+  function confirmStep() {
+    const k = SURVEY_STEPS[sub]!.key;
+    setConfirmed((c) => ({ ...c, [k]: new Date().toISOString() }));
+    goSub(sub + 1);
+  }
+  const unconfirmed = SURVEY_STEPS.slice(0, 4).filter((x) => !confirmed[x.key]);
+  function printSheet() {
+    document.body.classList.add("print-sheet");
+    const off = () => { document.body.classList.remove("print-sheet"); window.removeEventListener("afterprint", off); };
+    window.addEventListener("afterprint", off);
+    window.print();
+  }
+
+  /** 현장조사 결과서 미리보기 (인쇄용) */
+  function surveySheet() {
+    const est = preview?.estimate ?? null;
+    const el = preview?.eligibility ?? null;
+    const today = new Date().toLocaleDateString("ko-KR");
+    const computed = stdMode !== "official" && stdMode !== "estimated";
+    const bb = computed ? liveBreakdown(std, "housing", asOfDate) : null;
+    return (
+      <>
+        <section className="card survey-sheet">
+          <div className="sheet-head">
+            <h2>특정건축물 현장조사 결과서 <small>(예비 산정)</small></h2>
+            <p>{survey?.caseNo ? `${survey.caseNo} · ` : ""}{survey?.address}<br />작성일 {today}{survey?.officeName ? ` · ${survey.officeName}` : ""}</p>
+          </div>
+
+          <h3>1. 건축물</h3>
+          <dl className="kv">
+            <dt>유형</dt><dd>{buildingType ? TYPE_LABEL[buildingType] : "-"}{nfHousing ? " · 근린생활시설을 주택으로 사용" : ""}</dd>
+            <dt>대장상 연면적</dt><dd>{fmtArea(n(legalTotal) || 0)} (주거 {fmtArea(n(legalResi) || 0)})</dd>
+            <dt>위반 포함 연면적</dt><dd>{fmtArea(Math.round(totalAfter * 100) / 100)}</dd>
+            <dt>2023.12.31 이전 완공</dt><dd>{completed === "yes" ? "예" : completed === "no" ? "아니오" : "확인 필요"}</dd>
+          </dl>
+
+          <h3>2. 위반 부분과 시가표준액</h3>
+          <table className="t sheet-t">
+            <thead><tr><th>내용</th><th>종류</th><th className="num">면적</th><th>구조 · 연도</th><th className="num">㎡당</th><th className="num">시가표준액</th></tr></thead>
+            <tbody>
+              {violationAreas.filter((v) => v.a > 0).map((v, i) => {
+                const b = computed ? liveBreakdown(std, "housing", asOfDate, v) : null;
+                const per = b ? b.perSqm : est?.stdValue.perSqm ?? 0;
+                const st = b?.factors.find((x) => x.key === "structure");
+                const rr = b?.factors.find((x) => x.key === "residual");
+                return (
+                  <tr key={v.id}>
+                    <td>{v.label.trim() || `위반 ${i + 1}`}</td>
+                    <td>{KIND_LABEL[v.kind].replace(/ \(.*\)$/, "")}</td>
+                    <td className="num">{v.a.toLocaleString("ko-KR")}㎡</td>
+                    <td>{st && rr ? <>{st.text} {st.index}{st.overridden ? "*" : ""}<br /><span className="small muted">{rr.text.split(" (")[0]} · 잔가율 {rr.index}{rr.overridden ? "*" : ""}</span></> : "-"}{itemHasOwn(v) ? <span className="pill">항목별</span> : null}</td>
+                    <td className="num">{won(per)}</td>
+                    <td className="num">{won(per * v.a)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+
+          {bb && (
+            <>
+              <h3>3. 시가표준액 산정 (건물 기준)</h3>
+              <table className="t sheet-t">
+                <thead><tr><th>항목</th><th>내용</th><th className="num">지수</th></tr></thead>
+                <tbody>
+                  {bb.factors.map((f) => (
+                    <tr key={f.key}>
+                      <td>{f.name}</td><td>{f.text}{f.overridden ? ` (표 ${f.table} → 직접 수정)` : ""}</td>
+                      <td className="num">{f.key === "base" ? `${f.index.toLocaleString("ko-KR")}원` : f.index}</td>
+                    </tr>
+                  ))}
+                  <tr><td colSpan={2}><strong>1㎡당 시가표준액</strong> <span className="small muted">(곱한 값, 천원 미만 절사)</span></td><td className="num"><strong>{won(bb.perSqm)}</strong></td></tr>
+                </tbody>
+              </table>
+            </>
+          )}
+          {stdMode === "official" && <p>1㎡당 시가표준액 {won(n(official) || 0)} (확인한 값{officialYear ? `, ${officialYear}년` : ""})</p>}
+
+          <h3>{bb ? "4" : "3"}. 대지·이행강제금</h3>
+          <dl className="kv">
+            <dt>적용 제외 구역</dt><dd>{zones.length ? zones.map((z) => `${ZONE_LABEL[z.zone]}${z.exceptionApplies ? "(예외 해당)" : ""}`).join(", ") : "없음"}</dd>
+            <dt>도로 폭</dt><dd>{road ? `${road}m` : "-"}</dd>
+            <dt>이행강제금</dt><dd>{priorCount || 0}회 · 합계 {won(n(priorPaid) || 0)}{unpaid === "yes" ? ` · 체납 ${won(n(unpaidAmount) || 0)}` : ""}</dd>
+          </dl>
+
+          <h3>{bb ? "5" : "4"}. 판정과 예상 부담금</h3>
+          {busy && !preview && <p className="small muted">계산 중…</p>}
+          {el && <p><strong>{VERDICT_TEXT[el.verdict].big}</strong>{el.findings.filter((f) => f.verdict !== "eligible").map((f) => <span key={f.code} className="small" style={{ display: "block" }}>· {f.message}</span>)}</p>}
+          {est && (
+            <table className="t sheet-t">
+              <tbody>
+                <tr><td>이행강제금 1회분</td><td className="num">{won(est.penaltyPerRound.total)}</td></tr>
+                <tr><td>과태료 (1회분 × 5{est.fine.breakdown.priorPaidDeducted > 0 ? ` − 기납부 ${won(est.fine.breakdown.priorPaidDeducted)}` : ""})</td><td className="num">{won(est.fine.total)}</td></tr>
+                <tr><td>취득세·지방교육세·농특세</td><td className="num">{won(est.tax.total)}</td></tr>
+                <tr><td>부설주차장</td><td className="num">{est.parking.obligated ? won(est.parking.cost) : "해당 없음"}</td></tr>
+                <tr><td><strong>합계</strong></td><td className="num"><strong>{won(est.total)}</strong></td></tr>
+              </tbody>
+            </table>
+          )}
+
+          <h3>{bb ? "6" : "5"}. 건축사 확인</h3>
+          <table className="t sheet-t">
+            <tbody>
+              {SURVEY_STEPS.slice(0, 4).map((x) => (
+                <tr key={x.key}><td>{x.title}</td><td>{confirmed[x.key] ? `확인 ${fmtTime(confirmed[x.key]!)}` : <span className="pill warn">확인 안 함</span>}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="sheet-sign">건축사 ____________________ (서명 또는 인)</p>
+          <p className="small muted">예상 금액은 입력값으로 계산한 예비 산정이며, 최종 금액은 시·군·구청 부과로 정해집니다.</p>
+        </section>
+
+        <div className="actions no-print sv-confirm">
+          <button className="btn ghost" onClick={() => goSub(3)}>이전</button>
+          <button className="btn ghost" onClick={printSheet} disabled={!preview}>인쇄 / PDF 저장</button>
+          <button className="btn" disabled={busy || unconfirmed.length > 0 || !preview} onClick={() => calculate("save")}>{busy ? "저장 중…" : savedOk ? "다시 저장" : "확인하고 저장"}</button>
+        </div>
+        {unconfirmed.length > 0 && <div className="note warn no-print">확인하지 않은 단계: {unconfirmed.map((x) => x.title).join(", ")} — 위 단계 표시를 눌러 확인해 주세요.</div>}
+        {savedOk && (
+          <div className="note ok no-print">
+            현장조사를 저장했습니다{savedAt ? ` (${savedAt})` : ""}. 소유자 화면과 관리 화면에 이 금액이 표시됩니다.
+            {survey?.next && <div style={{ marginTop: 10 }}><button className="btn" onClick={survey.next.run}>{survey.next.label}</button></div>}
+          </div>
+        )}
+      </>
+    );
+  }
 
   /* ───────────────────────── render ───────────────────────── */
   return (
@@ -340,6 +523,18 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
         ))}
       </div>}
 
+      {survey && step === 2 && (
+        <ol className="sv-steps no-print" ref={subTop}>
+          {SURVEY_STEPS.map((x, i) => (
+            <li key={x.key} className={i === sub ? "on" : confirmed[x.key] ? "done" : ""}>
+              <button type="button" onClick={() => goSub(i)} disabled={i === 4 && missing.length > 0}>
+                <b>{confirmed[x.key] ? "✓" : i + 1}</b>{x.title}
+                {confirmed[x.key] && <small>확인 {fmtTime(confirmed[x.key]!)}</small>}
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
       {error && <div className="note bad no-print">오류: {error}</div>}
 
       {/* ── STEP 0 ── */}
@@ -412,7 +607,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
       {/* ── STEP 2 ── */}
       {step === 2 && (
         <>
-          <section className="card">
+          {(!survey || sub === 0) && <section className="card">
             <h2>건축물</h2>
             <p className="sub">{survey ? survey.address : picked ? picked.candidate.roadAddr : "주소 없이 직접 입력"} — 불러온 값은 고칠 수 있습니다.</p>
             {survey && (
@@ -450,9 +645,9 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
                 <Radio value={nfSince} onChange={setNfSince} options={[["yes", "예"], ["no", "아니오"], ["unknown", "모름"]]} />
               </label>
             )}
-          </section>
+          </section>}
 
-          <section className="card">
+          {(!survey || sub === 1) && <section className="card">
             <h2>위반 내용</h2>
             <p className="sub">허가 없이 늘리거나 바꾼 부분을 항목별로 적어 주세요. 대략적인 면적이어도 됩니다.</p>
             {violations.map((v, i) => (
@@ -483,6 +678,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
                     </label>
                   )}
                 </div>
+                {stdMode === "computed" && <ItemStd v={v} std={std} usageFallback="housing" asOfDate={asOfDate} onChange={(p) => updateViolation(v.id, p)} />}
                 <label className="check"><input type="checkbox" checked={v.residential} onChange={(e) => updateViolation(v.id, { residential: e.target.checked })} />주거용으로 사용하는 부분</label>
                 <label className="check"><input type="checkbox" checked={v.createsFloorArea} onChange={(e) => updateViolation(v.id, { createsFloorArea: e.target.checked })} />바닥면적이 새로 생김 (증축) — 취득세 대상</label>
                 <label className="check"><input type="checkbox" checked={v.previouslyPenalized} onChange={(e) => updateViolation(v.id, { previouslyPenalized: e.target.checked })} />이 위반으로 이행강제금을 낸 적이 있음</label>
@@ -516,9 +712,9 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
               위반 포함 연면적 <strong>{totalAfter.toLocaleString("ko-KR")}㎡</strong> · 주거용 {Math.min(resiAfter, totalAfter).toLocaleString("ko-KR")}㎡
               {totalAfter > 0 && ` (${Math.round((Math.min(resiAfter, totalAfter) / totalAfter) * 1000) / 10}%)`}
             </p>
-          </section>
+          </section>}
 
-          <section className="card">
+          {(!survey || sub === 3) && <section className="card">
             <h2>대지·이행강제금</h2>
             {zones.length > 0 && (
               <>
@@ -556,32 +752,36 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
             </label>
             {unpaid === "yes" && <Num label="체납액" unit="원" value={unpaidAmount} onChange={setUnpaidAmount} hint="승인 전에 완납해야 합니다" />}
             <label className="check"><input type="checkbox" checked={unitIncrease} onChange={(e) => setUnitIncrease(e.target.checked)} />세대 수를 늘린 대수선이 있음 (주차장 특례 제외)</label>
-          </section>
+          </section>}
 
-          <section className="card">
+          {(!survey || sub === 2) && <section className="card">
             <h2>시가표준액</h2>
             <p className="sub">과태료와 취득세는 건물 1㎡당 시가표준액으로 계산합니다. 정확한 값은 위택스나 시·군·구청 재산세 자료에서 확인할 수 있습니다.</p>
-            <Radio value={stdMode} onChange={setStdMode} options={[["estimated", "모름 — 대략 추정"], ["official", "확인한 값 입력"]]} />
-            {stdMode === "official" ? (
+            <Radio value={stdMode === "estimated" ? "computed" : stdMode} onChange={setStdMode} options={[["computed", "지수표로 계산 (구조·용도·위치·연도 자동)"], ["official", "확인한 값 입력 (위택스·과세자료)"]]} />
+            {stdMode === "computed" ? (
+              <>
+                <p className="small muted" style={{ margin: "10px 0 6px" }}>건축물대장·공시지가로 채운 값입니다. 내용(텍스트)을 바꾸면 지수가 표에서 다시 정해지고, 오른쪽 칸에 지수를 넣으면 그 값이 우선합니다. 위반 부분마다 구조·연도가 다르면 「위반 내용」에서 따로 고르세요.</p>
+                <StdEditor std={std} setStd={setStd} asOfDate={asOfDate} usageFallback="housing" registerStructure={lookup?.prefill.forms.structure ?? null} />
+              </>
+            ) : stdMode === "official" ? (
               <div className="grid2" style={{ marginTop: 12 }}>
                 <Num label="1㎡당 시가표준액" unit="원" value={official} onChange={setOfficial} />
                 <Num label="그 값의 연도" unit="년" value={officialYear} onChange={setOfficialYear} placeholder="예: 2026" />
               </div>
             ) : (
               <div className="note warn" style={{ marginTop: 12 }}>
-                2026년 주거용 신축가격기준액(860,000원/㎡)에 아래 지수를 곱한 <strong>임시 추정</strong>입니다. 지수 기본값은 가정값이며, 실제 금액은 건축사가 과세자료로 확정합니다.
-              </div>
-            )}
-            <details>
-              <summary>건축사용 세부 설정</summary>
-              {stdMode === "estimated" && (
+                예전에 지수 숫자로 저장한 값입니다 (구조 {idx.structure} · 용도 {idx.usage} · 위치 {idx.location} · 잔가율 {idx.residual}).{" "}
+                <button type="button" className="btn link" onClick={() => setStdMode("computed")}>지수표 방식으로 바꾸기</button>
                 <div className="grid3" style={{ marginTop: 10 }}>
                   <Num label="구조지수" value={idx.structure} onChange={(x) => setIdx({ ...idx, structure: x })} />
                   <Num label="용도지수" value={idx.usage} onChange={(x) => setIdx({ ...idx, usage: x })} />
                   <Num label="위치지수" value={idx.location} onChange={(x) => setIdx({ ...idx, location: x })} />
                   <Num label="잔가율" value={idx.residual} onChange={(x) => setIdx({ ...idx, residual: x })} hint="0~1" />
                 </div>
-              )}
+              </div>
+            )}
+            <details>
+              <summary>이행강제금·주차장·기준일 세부 설정</summary>
               <div className="grid3" style={{ marginTop: 10 }}>
                 <Num label="조례 이행강제금 비율" value={ordinanceRate} onChange={setOrdinanceRate} hint="0.6~법정비율, 비우면 법정비율" />
                 <Num label="소규모 주거 감경률" unit="%" value={smallReduction} onChange={setSmallReduction} hint="비우면 최대 50% 가정" />
@@ -596,13 +796,25 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
                 </label>
               </div>
             </details>
-          </section>
+          </section>}
 
-          {missing.length > 0 && <div className="note warn no-print">입력 필요: {missing.join(", ")}</div>}
-          <div className="actions no-print">
-            {survey ? <span /> : <button className="btn ghost" onClick={() => setStep(picked ? 1 : 0)}>이전</button>}
-            <button className="btn" disabled={busy || missing.length > 0} onClick={calculate}>{busy ? (survey ? "저장 중…" : "계산 중…") : survey ? "저장하고 계산" : "결과 보기"}</button>
-          </div>
+          {missing.length > 0 && (!survey || sub === 3) && <div className="note warn no-print">입력 필요: {missing.join(", ")}</div>}
+          {!survey && (
+            <div className="actions no-print">
+              <button className="btn ghost" onClick={() => setStep(picked ? 1 : 0)}>이전</button>
+              <button className="btn" disabled={busy || missing.length > 0} onClick={() => calculate()}>{busy ? "계산 중…" : "결과 보기"}</button>
+            </div>
+          )}
+          {survey && sub < 4 && (
+            <div className="actions no-print sv-confirm">
+              {sub > 0 ? <button className="btn ghost" onClick={() => goSub(sub - 1)}>이전</button> : <span />}
+              <span className="sv-confirm-note">{confirmed[SURVEY_STEPS[sub]!.key] ? `확인함 ${fmtTime(confirmed[SURVEY_STEPS[sub]!.key]!)}` : "이 단계 내용을 건축사가 확인합니다"}</span>
+              <button className="btn" disabled={busy || (sub === 3 && missing.length > 0)} onClick={confirmStep}>
+                {sub === 3 ? "확인하고 미리보기" : "확인하고 다음"}
+              </button>
+            </div>
+          )}
+          {survey && sub === 4 && surveySheet()}
         </>
       )}
 

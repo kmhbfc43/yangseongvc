@@ -134,6 +134,24 @@ const routes: [string, RegExp, Handler][] = [
   }],
   ["POST", /^\/api\/cases\/([^/]+)\/release$/, (s, m) => { const c = caseById(s, m[1]!); c.office_id = null; c.stage = "submitted"; c.contract = null; log(c, "case_released"); return null; }],
   ["POST", /^\/api\/cases\/([^/]+)\/withdraw$/, (s, m) => { const c = caseById(s, m[1]!); c.stage = "withdrawn"; log(c, "stage_changed", { to: "withdrawn" }); return null; }],
+  // 데모: 건축물대장·토지 정보 대신 예시 값 (강화군, 철근콘크리트구조·1998년 사용승인·공시지가 812,000원/㎡)
+  ["POST", /^\/api\/cases\/([^/]+)\/registry$/, (s, m) => {
+    const c = caseById(s, m[1]!);
+    const t = c.building_type === "multi_unit" ? "multi_unit" : c.building_type === "detached" ? "detached" : "multi_household";
+    const total = t === "detached" ? 118.6 : t === "multi_unit" ? 412.5 : 386.2;
+    const purpose = t === "detached" ? "단독주택" : t === "multi_unit" ? "다세대주택" : "다가구주택";
+    return {
+      prefill: {
+        eligibility: { buildingType: t, totalFloorArea: total, residentialFloorArea: total, ...(t === "multi_unit" ? { unitExclusiveAreas: [{ unit: "201호", area: 59.8 }, { unit: "202호", area: 59.8 }] } : {}), zones: [] },
+        fields: [], reviewHints: ["데모 예시 값입니다. 실제 사건에서는 건축물대장과 토지 정보를 불러옵니다."],
+        forms: { jibunAddr: c.address, roadAddr: c.address, sidoName: "인천광역시", sigunguName: "강화군", siteArea: 264.5, legalFloorArea: total,
+          structure: "철근콘크리트구조", mainPurpose: purpose, floors: "지상 3층", zoneText: "계획관리지역", useApprovalDate: "19980512",
+          households: null, families: null, units: null, parkingSpaces: 2, height: null, seismicDesign: null, registerDataDate: null },
+        estimateHints: { landPricePerSqm: 812_000, landPriceYear: 2026, roadSide: null },
+      },
+      sources: { "hub.title": { status: "ok" }, "vworld.landPrice": { status: "ok" } },
+    };
+  }],
   ["PUT", /^\/api\/cases\/([^/]+)\/survey$/, (s, m, b) => {
     const c = caseById(s, m[1]!);
     const eligibility = checkEligibility(b.eligibility);
@@ -177,12 +195,12 @@ export async function demoApi(url: string, method: string, body: unknown): Promi
   const path = url.split("#")[0]!;
   const p = path.split("?")[0]!;
   const s = load();
-  // 대장 조회: 지번이 있는 사건이면 공공데이터 조회를 그대로 씀
+  // 대장 조회: 지번이 있는 사건이면 공공데이터 조회를 그대로 씀 (없으면 아래 예시 값)
   const reg = p.match(/^\/api\/cases\/([^/]+)\/registry$/);
-  if (reg) {
+  const regParcel = reg ? ((body as any)?.parcel ?? caseById(s, reg[1]!).parcel) : null;
+  if (reg && regParcel) {
     const c = caseById(s, reg[1]!);
-    const parcel = (body as any)?.parcel ?? c.parcel;
-    if (!parcel) fail("예시 사건에는 지번이 없어 대장을 불러올 수 없습니다. 1분 자가진단에서 주소를 골라 새로 접수한 사건으로 해 보세요.");
+    const parcel = regParcel;
     const res = await fetch("/api/lookup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ parcel }) });
     const j = await res.json();
     if (!j.ok) fail(j.message ?? "대장을 불러오지 못했습니다.");

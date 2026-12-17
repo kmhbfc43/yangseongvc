@@ -143,6 +143,7 @@ export default function CaseWorkspace({ id }: { id: string }) {
   const isMine = !!c.office_id && me.offices.some((o) => o.id === c.office_id);
   const role: "architect" | "admin" | null = isMine ? "architect" : isAdmin ? "admin" : null;
   const targets = role && (!c.locked || isAdmin) ? allowedTargets(c.stage, role) : [];
+  const nextMain = targets.find((t) => t !== "rejected" && t !== "withdrawn");
   const surveyOpen = isMine && !c.locked && ["claimed", "contracted", "surveying", "filed", "under_review", "fine_issued"].includes(c.stage);
   const init = initialForm(c);
   const sc = c.intake?.selfCheck?.result;
@@ -209,7 +210,7 @@ export default function CaseWorkspace({ id }: { id: string }) {
         <h2>현장조사·부담금</h2>
         {surveyOpen ? (
           showSurvey ? (
-            <p className="sub" style={{ margin: 0 }}>{init.from ? `${init.from} 내용으로 채웠습니다. ` : ""}고친 뒤 「저장하고 계산」을 누르면 서버가 다시 계산해 저장합니다.{" "}
+            <p className="sub" style={{ margin: 0 }}>{init.from ? `${init.from} 내용으로 채웠습니다. ` : ""}건축물 → 위반 부분 → 시가표준액 → 대지·이력 순서로 단계마다 확인하고, 마지막에 결과서를 미리 보고 저장·출력합니다.{" "}
               <button className="btn link" onClick={() => setShowSurvey(false)}>닫기</button></p>
           ) : (
             <>
@@ -222,7 +223,11 @@ export default function CaseWorkspace({ id }: { id: string }) {
         )}
       </section>
       {surveyOpen && showSurvey && (
-        <SelfCheck key={surveyKey} survey={{ caseId: c.id, address: c.address, initial: init.form, onSaved: load }} />
+        <SelfCheck key={surveyKey} survey={{
+          caseId: c.id, address: c.address, initial: init.form, onSaved: load, caseNo: c.case_no,
+          officeName: me.offices.find((o) => o.id === c.office_id)?.name,
+          next: nextMain ? { label: `${STAGE_LABEL[nextMain]} 단계로 넘기기`, run: () => changeStage(nextMain) } : undefined,
+        }} />
       )}
 
       <CaseFiles caseId={c.id} files={d.files} myUserId={me.user.id} locked={c.locked} onChanged={load} />

@@ -95,6 +95,7 @@ export const EstimateSchema = z.object({
       landPricePerSqm: won.nullable().optional(),
       builtYear: builtYear.nullable().optional(),
       adjustment: index.optional(),
+      overrides: z.object({ structure: index.optional(), usage: index.optional(), location: index.optional(), residual: z.number().positive().max(1).optional() }).optional(),
     }),
   ]),
   items: z
@@ -111,6 +112,7 @@ export const EstimateSchema = z.object({
         smallTestArea: area.nullable().optional(),
         structure: structureKey.optional(),
         builtYear: builtYear.nullable().optional(),
+        overrides: z.object({ structure: index.optional(), residual: z.number().positive().max(1).optional() }).optional(),
       }),
     )
     .min(1)

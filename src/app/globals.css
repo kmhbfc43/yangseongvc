@@ -511,3 +511,66 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .applied-no { margin: 0; font-size: 18px; }
 .applied .journey { margin: 14px 0; }
 .applied .ns-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+/* ── 시가표준액 지수표 (건축사) ── */
+.sv { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 6px; }
+.sv-head, .sv-row { display: grid; grid-template-columns: 64px 1fr 170px; gap: 10px; align-items: center; padding: 10px 12px; }
+.sv-head { background: #f4f6f8; font-size: 12px; color: var(--muted); font-weight: 600; padding-top: 7px; padding-bottom: 7px; }
+.sv-row { border-top: 1px solid var(--line); }
+.sv-name { font-weight: 700; color: var(--ink); }
+.sv-text { display: grid; gap: 4px; min-width: 0; }
+.sv-text select, .sv-text input { width: 100%; }
+.sv-text small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.sv-inline { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.sv-inline input { flex: 1; min-width: 0; }
+.sv-idx { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.sv-idx input { width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
+.sv-table { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 34px; text-align: right; }
+.sv-idx.over .sv-table { text-decoration: line-through; }
+.sv-idx.over input { border-color: var(--warn, #b7791f); background: #fffaf0; font-weight: 700; }
+.sv-total { border-top: 2px solid var(--ink); padding: 12px; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: baseline; background: #fbfcfd; }
+.sv-total strong { font-size: 22px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sv-total small { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; word-break: break-all; }
+@media (max-width: 620px) {
+  .sv-head { display: none; }
+  .sv-row { grid-template-columns: 1fr auto; grid-template-areas: "name idx" "text text"; }
+  .sv-name { grid-area: name; } .sv-text { grid-area: text; } .sv-idx { grid-area: idx; }
+}
+.sv-item { margin: 8px 0 10px; padding: 10px 12px; background: #f7f9fb; border-radius: 8px; }
+.sv-item .grid2 { margin: 0; }
+.sv-item-line { margin: 6px 0 4px; font-size: 13.5px; color: var(--text); line-height: 1.55; }
+.sv-more summary { font-size: 13px; color: var(--muted); cursor: pointer; }
+
+/* ── 현장조사 단계 ── */
+.sv-steps { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; scroll-margin-top: 80px; }
+.sv-steps button { width: 100%; display: grid; justify-items: center; gap: 3px; padding: 8px 4px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--muted); font-size: 13px; cursor: pointer; }
+.sv-steps button:disabled { opacity: .5; cursor: not-allowed; }
+.sv-steps b { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #eef1f4; font-size: 12px; }
+.sv-steps small { font-size: 10.5px; color: var(--ok); }
+.sv-steps li.done button { color: var(--ink); }
+.sv-steps li.done b { background: var(--ok); color: #fff; }
+.sv-steps li.on button { border: 2px solid var(--ink); color: var(--ink); font-weight: 700; }
+.sv-steps li.on b { background: var(--ink); color: #fff; }
+@media (max-width: 620px) { .sv-steps button { font-size: 11.5px; padding: 6px 2px; } .sv-steps small { display: none; } }
+.sv-confirm { align-items: center; flex-wrap: wrap; }
+.sv-confirm-note { flex: 1; text-align: right; font-size: 13px; color: var(--muted); }
+
+/* ── 현장조사 결과서 ── */
+.survey-sheet .sheet-head { border-bottom: 2px solid var(--ink); padding-bottom: 8px; margin-bottom: 6px; }
+.survey-sheet .sheet-head h2 { margin: 0 0 4px; }
+.survey-sheet .sheet-head h2 small { font-size: 14px; color: var(--muted); font-weight: 500; }
+.survey-sheet .sheet-head p { margin: 0; font-size: 14px; color: var(--text); }
+.survey-sheet h3 { margin: 18px 0 6px; font-size: 15px; }
+.sheet-t th { font-size: 12px; }
+.sheet-t td, .sheet-t th { padding: 6px 6px; }
+.sheet-sign { margin: 22px 0 8px; text-align: right; font-size: 15px; }
+@media print {
+  body.print-sheet * { visibility: hidden !important; }
+  body.print-sheet .survey-sheet, body.print-sheet .survey-sheet * { visibility: visible !important; }
+  body.print-sheet .survey-sheet { position: absolute; left: 0; top: 0; width: 100%; border: 0; box-shadow: none; padding: 0; margin: 0; }
+  .survey-sheet .pill { border: 1px solid currentColor; }
+}
+@media print {
+  .survey-sheet h3 { break-after: avoid; }
+  .survey-sheet .sheet-t, .survey-sheet dl.kv { break-inside: avoid; }
+}

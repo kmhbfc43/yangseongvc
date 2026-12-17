@@ -59,3 +59,34 @@ describe("지수표로 계산한 과태료 (위반 항목별 구조·지은 해)
     expect(r.warnings.join(" ")).toMatch(/위치지수 1\.00/);
   });
 });
+
+import { stdBreakdown, estimateCase as estimate2 } from "@/domain/fees";
+describe("지수 내역·직접 수정 (건축사 화면)", () => {
+  const p = { base: 860_000, year: 2026, structure: "rc" as const, usage: "housing" as const, landPricePerSqm: 5_200_000, builtYear: 2002 };
+  it("요소마다 텍스트와 지수를 준다", () => {
+    const b = stdBreakdown(p);
+    const by = Object.fromEntries(b.factors.map((f) => [f.key, f]));
+    expect(by.structure).toMatchObject({ text: "철근콘크리트조", index: 1, overridden: false });
+    expect(by.usage!.index).toBe(0.91);
+    expect(by.location!.index).toBe(1.24);
+    expect(by.residual!.text).toMatch(/2002년 · 24년 경과/);
+    expect(b.perSqm).toBe(Math.floor((860_000 * 1 * 0.91 * 1.24 * by.residual!.index) / 1000) * 1000);
+  });
+  it("직접 고친 지수가 표 값보다 우선한다", () => {
+    const b = stdBreakdown({ ...p, overrides: { location: 1.3, residual: 0.5 } });
+    const by = Object.fromEntries(b.factors.map((f) => [f.key, f]));
+    expect(by.location).toMatchObject({ index: 1.3, table: 1.24, overridden: true });
+    expect(b.perSqm).toBe(Math.floor((860_000 * 0.91 * 1.3 * 0.5) / 1000) * 1000);
+  });
+  it("항목 구조가 건물과 다르면 건물 구조 수정값은 항목에 안 쓴다", () => {
+    const r = estimate2({
+      asOfDate: "2026-12-17",
+      stdValue: { mode: "computed", ...p, overrides: { structure: 2 } },
+      items: [{ id: "a", label: "옥탑", kind: "unpermitted", areaSqm: 10, previouslyPenalized: false, createsFloorArea: true, structure: "panel", builtYear: 2019 }],
+      penalty: { isResidential: true, areaForSmallTest: 100 }, fine: { priorPenaltyCount: 0, priorPenaltyPaid: 0 }, tax: {}, parking: { unitIncreasingMajorRepair: false, neighborhoodFacilityHousing: false },
+    });
+    const item = r.stdValue.items?.[0];
+    expect(item?.line.formula).toMatch(/구조 0\.55/);
+    expect(item?.line.formula).not.toMatch(/직접 수정/);
+  });
+});
