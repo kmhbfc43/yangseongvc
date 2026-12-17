@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "위반건축물 양성화 자가진단", description: DESC, images: ["/og.png"] },
   // 네이버 서치어드바이저·구글 서치콘솔 소유 확인값은 Vercel 환경변수로 넣습니다 (값이 없으면 태그 없음)
   verification: {
-    ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+    google: process.env.GOOGLE_SITE_VERIFICATION ?? "RhHNhl3y6ICykM6ceUrQw6xUW3rF_Eu_cTaEGXsHop0",
     ...(process.env.NAVER_SITE_VERIFICATION ? { other: { "naver-site-verification": process.env.NAVER_SITE_VERIFICATION } } : {}),
   },
 };
