@@ -8,6 +8,7 @@ import ApplyForm from "../_components/ApplyForm";
 import ParcelMap from "../_components/ParcelMap";
 import { Picto, type PictoName } from "../_components/Pictos";
 import { PrintHead, ResultShare, shareLink, shareText } from "../_components/ResultShare";
+import { LedgerAfter, SHORT_VIOLATION } from "../_components/Ledger";
 import { cleanAddressQuery } from "@/addressQuery";
 import { EASY_HANDOFF_KEY, easyToDiagnosis, type EasyHandoff } from "@/domain/easyToDiagnosis";
 import type { FormState, Kind, LandRight } from "../_components/selfCheckForm";
@@ -338,6 +339,16 @@ export default function Diagnosis() {
           </>)}
           <p className="small muted" style={{ marginTop: 12 }}>건축사 계산기와 같은 방식으로 계산한 참고 금액입니다. 최종 금액은 현장조사와 시·군·구청 고지로 정해집니다.</p>
         </section>
+
+        {r.eligRes.verdict !== "ineligible" && (() => {
+          const its = w.items.filter((x) => x.area > 0);
+          const first = its[0];
+          const viol = first ? `${SHORT_VIOLATION[first.type]} ${first.area.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}㎡${its.length > 1 ? ` 외 ${its.length - 1}건` : ""}` : "위반 부분";
+          const villa = w.building === "villa";
+          const a = villa ? w.unitLegal : w.legalTotal;
+          return <LedgerAfter kind={villa ? "collective" : "general"} address={w.jibunAddr || w.roadAddr || "우리 집 주소"}
+            use={w.mainPurpose || typeLabel || "주택"} area={a > 0 ? `${a.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}㎡` : "-"} violation={viol} />;
+        })()}
 
         <ResultShare title="양성화 정밀진단 결과" text={sendText} />
 

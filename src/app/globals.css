@@ -142,6 +142,10 @@ footer.site { color: var(--faint); font-size: 12px; margin-top: 28px; }
   .quiz .money { font-size: 26px; margin: 4px 0; }
   .quiz .docs li { padding: 2px 0; }
   .quiz .why { margin: 6px 0 0; }
+  .ledger .mark::after { animation: none !important; transform: scaleX(1); }
+  .ledger .stamp { animation: none !important; opacity: .92; transform: rotate(-12deg); }
+  .ledger .chg { animation: none !important; opacity: 1; }
+  .ledger { box-shadow: none; }
   details.lines > summary { list-style: none; font-weight: 700; color: var(--ink); }
   .quiz { max-width: none; padding: 0; }
   .card { border: 0; padding: 0 0 12px; }
@@ -216,15 +220,29 @@ textarea { min-height: 80px; resize: vertical; }
 .ledger tr:last-child td { border-bottom: 0; }
 .ledger .stamp { position: absolute; right: 22px; bottom: 10px; width: 108px; height: 108px; border: 3px solid var(--ok); color: var(--ok); border-radius: 50%; display: grid; place-items: center; text-align: center; font-family: var(--serif); font-weight: 700; font-size: 19px; line-height: 1.15; transform: rotate(-12deg) scale(1.6); opacity: 0; animation: stamp .35s cubic-bezier(.2,.9,.3,1.3) 1.8s forwards; background: rgba(255,255,255,.75); }
 .ledger .stamp small { display: block; font-size: 11px; font-family: inherit; font-weight: 600; }
+.ledger .chg { opacity: 0; color: var(--ok); font-weight: 700; animation: fadein .3s ease-out 2.1s forwards; }
+/* 결과 화면: 화면에 보일 때(.play) 재생 */
+.ledger.lazy:not(.play) .mark::after, .ledger.lazy:not(.play) .stamp, .ledger.lazy:not(.play) .chg { animation: none; }
+.ledger.lazy .mark::after { animation-delay: .5s; }
+.ledger.lazy .stamp { animation-delay: 1s; }
+.ledger.lazy .chg { animation-delay: 1.3s; }
+.ledger-card .ledger { max-width: 520px; justify-self: auto; margin: 4px 0 0; }
+@keyframes fadein { to { opacity: 1; } }
 @keyframes strike { to { transform: scaleX(1); } }
 @keyframes stamp { to { opacity: .92; transform: rotate(-12deg) scale(1); } }
 @media (prefers-reduced-motion: reduce) {
   .ledger .mark::after { animation: none; transform: scaleX(1); }
   .ledger .stamp { animation: none; opacity: .92; transform: rotate(-12deg); }
+  .ledger .chg { animation: none; opacity: 1; }
 }
 @media (max-width: 820px) {
   .ledger { justify-self: stretch; max-width: none; }
   .ledger .stamp { width: 84px; height: 84px; font-size: 16px; right: 14px; bottom: 8px; }
+}
+@media (max-width: 620px) {
+  .ledger td:last-child { padding-right: 86px; }
+  .ledger .stamp { width: 74px; height: 74px; font-size: 15px; right: 8px; bottom: 10px; }
+  .ledger .stamp small { font-size: 10px; }
 }
 
 /* 섹션 */

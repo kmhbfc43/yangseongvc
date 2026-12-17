@@ -2,6 +2,7 @@ import { JourneyMap } from "./_components/Journey";
 import Link from "next/link";
 import { daysLeft, filingOpen, operatorReady, SITE } from "@/site";
 import { nb } from "@/text";
+import Ledger from "./_components/Ledger";
 import { Picto, type PictoName } from "./_components/Pictos";
 
 import { abs, pageMeta, SITE_URL } from "@/seo";
@@ -79,19 +80,8 @@ export default function Home() {
           </p>
         </div>
 
-        <figure className="ledger" aria-label="건축물대장 예시: 위반건축물 표시가 사용승인으로 바뀌는 모습" style={{ margin: 0 }}>
-          <div className="lh"><b>일반건축물대장</b><span className="mark">위반건축물</span></div>
-          <table>
-            <tbody>
-              <tr><td>대지위치</td><td>서울특별시 ○○구 ○○동</td></tr>
-              <tr><td>주용도</td><td>다세대주택</td></tr>
-              <tr><td>연면적</td><td>312.40㎡</td></tr>
-              <tr><td>위반내용</td><td>옥상 무단 증축 18.00㎡</td></tr>
-              <tr><td>변동사항</td><td>&nbsp;</td></tr>
-            </tbody>
-          </table>
-          <div className="stamp" aria-hidden>사용승인<small>특별조치법</small></div>
-        </figure>
+        <Ledger address="서울시 ○○구 ○○동" use="다세대주택" area="312.40㎡" violation="옥상 무단 증축 18.00㎡"
+          label="건축물대장 예시: 위반건축물 표시가 사용승인으로 바뀌는 모습" />
       </section>
 
       <section className="sec">

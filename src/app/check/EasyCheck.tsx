@@ -13,6 +13,7 @@ import { structureFromRegister, type StructureKey } from "@/domain/stdValueTable
 import { EASY_HANDOFF_KEY, type EasyHandoff } from "@/domain/easyToDiagnosis";
 import { Picto } from "../_components/Pictos";
 import { PrintHead, ResultShare, shareLink, shareText } from "../_components/ResultShare";
+import { LedgerAfter, SHORT_VIOLATION } from "../_components/Ledger";
 
 type StepId = "address" | "violations" | "building" | "completed" | "size" | "half" | "area" | "paid";
 
@@ -324,6 +325,19 @@ export default function EasyCheck() {
             </ul>
           )}
         </section>
+
+        {result.verdict !== "unlikely" && (
+          <LedgerAfter
+            kind={a.building === "villa" ? "collective" : "general"}
+            address={reg?.jibunAddr || reg?.roadAddr || "우리 집 주소"}
+            use={reg?.mainPurpose || (BUILDINGS.find((x) => x.v === a.building && a.building !== "unknown")?.t.replace(/ \(.+\)$/, "") ?? "주택")}
+            area={reg?.floorArea != null && a.building !== "villa" ? `${reg.floorArea.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}㎡` : a.size !== "unknown" && a.building !== "unknown" ? (SIZES[a.building].find((x) => x.v === a.size)?.t ?? "-") : "-"}
+            violation={[
+              a.violations.filter((v) => v !== "unknown").map((v) => SHORT_VIOLATION[v]).join(", ") || "위반 부분",
+              a.area !== "unknown" ? areaLabel(a.area) : "",
+            ].filter(Boolean).join(" ")}
+          />
+        )}
 
         <ResultShare title="양성화 자가진단 결과" text={sendText} />
 
