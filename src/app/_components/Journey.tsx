@@ -150,3 +150,52 @@ export const ARCHITECT_NEXT: Record<string, string> = {
   rejected: "반려된 사건입니다. 소유자에게 사유와 다른 방법을 안내해 주세요.",
   withdrawn: "소유자가 철회한 사건입니다.",
 };
+
+/* ───────── 목록: 단계별 칩 · 작은 진행 표시 ───────── */
+const LIST_STAGES = ["submitted", "claimed", "contracted", "surveying", "filed", "under_review", "fine_issued", "approved"] as const;
+const LIST_LABEL: Record<string, string> = {
+  submitted: "상담 접수", claimed: "배정·계약 전", contracted: "계약 체결", surveying: "현장조사", filed: "시·군·구청 신고",
+  under_review: "심의", fine_issued: "과태료 납부", approved: "사용승인",
+};
+export type StageFilterValue = "open" | "all" | "stopped" | (typeof LIST_STAGES)[number];
+
+export function stageFilterMatch(stage: string, f: StageFilterValue): boolean {
+  if (f === "all") return true;
+  if (f === "open") return !["approved", "rejected", "withdrawn"].includes(stage);
+  if (f === "stopped") return stage === "rejected" || stage === "withdrawn";
+  return stage === f;
+}
+
+/** 단계별로 몇 건인지 보여 주고 눌러서 거르는 칩 줄 */
+export function StageFilter({ stages, value, onChange, hide = [] }: { stages: string[]; value: StageFilterValue; onChange: (v: StageFilterValue) => void; hide?: string[] }) {
+  const n = (f: StageFilterValue) => stages.filter((s) => stageFilterMatch(s, f)).length;
+  const items: [StageFilterValue, string][] = [
+    ["open", "진행 중"],
+    ...LIST_STAGES.filter((s) => !hide.includes(s)).map((s) => [s, LIST_LABEL[s]!] as [StageFilterValue, string]),
+    ["stopped", "반려·철회"],
+    ["all", "전체"],
+  ];
+  return (
+    <div className="stagefilter" role="tablist" aria-label="단계별 보기">
+      {items.map(([v, label]) => {
+        const c = n(v);
+        return (
+          <button key={v} type="button" role="tab" aria-selected={value === v} className={`${value === v ? "on" : ""}${c === 0 ? " zero" : ""}`} onClick={() => onChange(v)}>
+            {label}<span className="n">{c}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 표 안에 넣는 작은 진행 표시 (9칸) */
+export function JourneyMini({ stage }: { stage: string }) {
+  const { current, stopped } = journeyIndex(stage);
+  return (
+    <span className="jmini" title={current >= JOURNEY.length ? "모두 끝남" : `${current + 1}/${JOURNEY.length} ${JOURNEY[current]!.title}`}>
+      {JOURNEY.map((s, i) => <i key={s.key} className={i < current ? "done" : i === current ? (stopped ? "stopped" : "now") : ""} />)}
+      <small>{current >= JOURNEY.length ? "완료" : `${current + 1}/${JOURNEY.length}`}</small>
+    </span>
+  );
+}

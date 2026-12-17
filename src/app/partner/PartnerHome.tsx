@@ -7,7 +7,7 @@ import type { Me } from "@/server/me";
 import { api, fmtDateTime, won } from "../_components/api";
 import { StagePill } from "../_components/StageBar";
 import OfficeDocs from "../_components/OfficeDocs";
-import { ARCHITECT_NEXT, JourneyStrip, NextSteps } from "../_components/Journey";
+import { ARCHITECT_NEXT, JourneyStrip, NextSteps, StageFilter, stageFilterMatch, type StageFilterValue } from "../_components/Journey";
 
 const TYPE: Record<string, string> = { multi_unit: "다세대", multi_household: "다가구", detached: "단독" };
 const VERDICT: Record<string, string> = { eligible: "대상", ineligible: "비대상", needs_review: "확인 필요" };
@@ -256,6 +256,7 @@ export default function PartnerHome() {
   const [d, setD] = useState<Overview | null>(null);
   const [officeId, setOfficeId] = useState("");
   const [tab, setTab] = useState<Tab>("calls");
+  const [caseFilter, setCaseFilter] = useState<StageFilterValue>("open");
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -392,7 +393,10 @@ export default function PartnerHome() {
           cases.length === 0 ? (
             <NextSteps icon="assign" title="배정된 사건이 없습니다" text={<p>열린 요청에 수임 신청을 하고 배정되면 사건이 여기에 생기고, 정확한 주소와 소유자 연락처가 열립니다.</p>}
               actions={[{ label: "열린 요청 보기", onClick: () => setTab("calls"), primary: true }]} />
-          ) : cases.map((c) => (
+          ) : (<>
+            <StageFilter stages={cases.map((c) => c.stage)} value={caseFilter} onChange={setCaseFilter} hide={["submitted"]} />
+            {cases.filter((c) => stageFilterMatch(c.stage, caseFilter)).length === 0 && <p className="sub">이 단계의 사건이 없습니다.</p>}
+            {cases.filter((c) => stageFilterMatch(c.stage, caseFilter)).map((c) => (
             <div className="case" key={c.id}>
               <div className="top"><Link className="no" href={`/partner/cases/${c.id}`}>{c.case_no}</Link><StagePill stage={c.stage} /></div>
               <div className="addr">{c.address}</div>
@@ -404,7 +408,8 @@ export default function PartnerHome() {
               </p>
               <Link className="btn small" href={`/partner/cases/${c.id}`}>열기 (연락처·계약·현장조사)</Link>
             </div>
-          ))
+            ))}
+          </>)
         )}
 
         {effectiveTab === "office" && <OfficePanel key={office.id} o={office} me={d.me} termsVersion={d.settings.partner_terms_version} onChanged={changed} />}

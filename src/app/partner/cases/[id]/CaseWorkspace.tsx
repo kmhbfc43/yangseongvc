@@ -2,7 +2,7 @@
 import { josa } from "@/josa";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { nextStages, STAGE_LABEL, type Stage } from "@/domain/workflow";
+import { BACK, FORWARD, nextStages, STAGE_LABEL, type Stage } from "@/domain/workflow";
 import type { Me } from "@/server/me";
 import { api, fmtDateTime, won } from "../../../_components/api";
 import { CaseDocuments, type RegistryForms } from "../../../_components/CaseDocuments";
@@ -41,7 +41,7 @@ const ACTION_LABEL: Record<string, string> = {
 const VERDICT: Record<string, string> = { eligible: "신고 대상", ineligible: "대상 아님", needs_review: "확인 필요" };
 // claimed → contracted/submitted have dedicated flows (contract signing, release)
 const allowedTargets = (stage: Stage, role: "architect" | "admin") =>
-  nextStages(stage, role).filter((t) => t !== "claimed" && t !== "contracted" && !(stage === "claimed" && t === "submitted") && !(role === "architect" && t === "withdrawn"));
+  nextStages(stage, role).filter((t) => t !== "claimed" && !(t === "contracted" && stage === "claimed") && !(stage === "claimed" && t === "submitted") && !(role === "architect" && t === "withdrawn"));
 
 function initialForm(c: Detail["case"]): { form: FormState | null; from: string } {
   const fromBuilding = parseForm(c.building?.form);
@@ -148,25 +148,48 @@ export default function CaseWorkspace({ id }: { id: string }) {
   const isMine = !!c.office_id && me.offices.some((o) => o.id === c.office_id);
   const role: "architect" | "admin" | null = isMine ? "architect" : isAdmin ? "admin" : null;
   const targets = role && (!c.locked || isAdmin) ? allowedTargets(c.stage, role) : [];
-  const nextMain = targets.find((t) => t !== "rejected" && t !== "withdrawn");
+  const fwd = FORWARD[c.stage] && targets.includes(FORWARD[c.stage]!) ? FORWARD[c.stage]! : null;
+  const backTo = BACK[c.stage] && targets.includes(BACK[c.stage]!) ? BACK[c.stage]! : null;
+  const nextMain = fwd;
   const surveyOpen = isMine && !c.locked && ["claimed", "contracted", "surveying", "filed", "under_review", "fine_issued"].includes(c.stage);
   const init = initialForm(c);
   const sc = c.intake?.selfCheck?.result;
   const est = c.estimate as { total: number; fine: { total: number }; tax: { total: number }; stdValue: { perSqm: number; estimated: boolean } } | null;
   const elig = c.eligibility?.result as { verdict: string } | undefined;
 
-  async function changeStage(to: Stage) {
+  async function changeStage(to: Stage, opts: { note?: string; skipConfirm?: boolean } = {}) {
     let filedAt: string | undefined;
-    if (to === "filed") {
+    if (to === "filed" && c.stage === "surveying") {
       const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
       const v = window.prompt("시·군·구청 신고 접수일 (YYYY-MM-DD, 신고기간 2026-12-17 ~ 2028-06-16)", today < "2026-12-17" ? "2026-12-17" : today);
       if (!v) return;
       filedAt = v.trim();
-    } else if (!window.confirm(`${STAGE_LABEL[c.stage]} → ${josa(STAGE_LABEL[to], "으로/로")} 바꿉니다. 소유자 화면에도 바로 표시됩니다.`)) return;
+    } else if (!opts.skipConfirm && !window.confirm(`${STAGE_LABEL[c.stage]} → ${josa(STAGE_LABEL[to], "으로/로")} 바꿉니다. 소유자 화면에도 바로 표시됩니다.`)) return;
     setBusy(true); setError("");
-    try { await api(`/api/cases/${id}/stage`, { body: { to, ...(filedAt ? { filedAt } : {}) } }); await load(); setJustChanged(true); }
+    try { await api(`/api/cases/${id}/stage`, { body: { to, ...(filedAt ? { filedAt } : {}), ...(opts.note ? { note: opts.note.slice(0, 500) } : {}) } }); await load(); setJustChanged(true); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
+
+  /** 이전 단계로: 사유를 남김 */
+  function goBack() {
+    if (!backTo) return;
+    const why = window.prompt(`${STAGE_LABEL[c.stage]} → ${josa(STAGE_LABEL[backTo], "으로/로")} 되돌립니다.${c.stage === "filed" ? " 신고일도 지워집니다." : ""}\n되돌리는 사유를 적어 주세요 (기록에 남습니다).`, "");
+    if (why === null) return;
+    void changeStage(backTo, { note: why.trim() || "이전 단계로 되돌림", skipConfirm: true });
+  }
+  /** 확인하고 다음 단계로: 이 단계 할 일을 보여 주고 확인 */
+  function confirmNext() {
+    if (!fwd) return;
+    const warn = c.stage === "surveying" && !est ? "\n\n⚠ 현장조사를 아직 저장하지 않았습니다." : "";
+    const ok = window.confirm(`[이 단계 확인] ${STAGE_LABEL[c.stage]}\n${ARCHITECT_NEXT[c.stage] ?? ""}${warn}\n\n확인했으면 「${STAGE_LABEL[fwd]}」 단계로 넘깁니다. 소유자 화면에도 바로 표시됩니다.`);
+    if (!ok) return;
+    void changeStage(fwd, { skipConfirm: true, note: "건축사 확인 후 다음 단계" });
+  }
+  /** 수정: 이 단계에서 고칠 것을 엶 */
+  const editTarget: { label: string; run: () => void } | null =
+    c.stage === "claimed" && isMine ? { label: "계약 수정", run: () => document.getElementById("contract")?.scrollIntoView({ behavior: "smooth" }) }
+    : surveyOpen && c.stage !== "claimed" ? { label: "현장조사 수정", run: () => { setSurveyKey((k) => k + 1); setShowSurvey(true); setTimeout(() => document.getElementById("survey")?.scrollIntoView({ behavior: "smooth" }), 50); } }
+    : null;
 
   async function release() {
     if (!window.confirm("수임을 반환하면 이 사건은 다시 열린 요청으로 돌아가 다른 사무소에 배정될 수 있습니다.")) return;
@@ -196,12 +219,21 @@ export default function CaseWorkspace({ id }: { id: string }) {
           {est && <><dt>현장조사 기준</dt><dd><strong>{won(est.total)}</strong> (과태료 {won(est.fine.total)} · 세금 {won(est.tax.total)}){elig ? ` · ${VERDICT[elig.verdict] ?? ""}` : ""}{est.stdValue.estimated && <span className="pill warn">시가표준액 추정</span>}</dd></>}
           {c.filed_at && <><dt>시·군·구청 신고일</dt><dd>{c.filed_at}</dd></>}
         </dl>
-        {(targets.length > 0 || (isMine && c.stage === "claimed")) && (
-          <div className="actions" style={{ justifyContent: "flex-start", marginTop: 12 }}>
-            {targets.map((t) => (
-              <button key={t} className={`btn small ${t === "rejected" || t === "withdrawn" ? "danger" : ""}`} disabled={busy} onClick={() => changeStage(t)}>
-                {t === "rejected" ? "반려 처리" : t === "withdrawn" ? "철회 처리" : `${STAGE_LABEL[t]} 단계로`}
-              </button>
+        {role && (!c.locked || isAdmin) && !["submitted", "withdrawn"].includes(c.stage) && (
+          <div className="stagebar">
+            <button className="btn ghost" disabled={busy || !backTo} onClick={goBack} title={backTo ? "" : c.stage === "contracted" || c.stage === "claimed" ? "계약 단계는 되돌릴 수 없습니다" : ""}>
+              ← 이전 단계{backTo ? <small>{STAGE_LABEL[backTo]}</small> : null}
+            </button>
+            <button className="btn ghost" disabled={busy || !editTarget} onClick={() => editTarget?.run()}>수정{editTarget ? <small>{editTarget.label.replace(" 수정", "")}</small> : null}</button>
+            <button className="btn" disabled={busy || !fwd} onClick={confirmNext}>
+              확인하고 다음 단계 →{fwd ? <small>{STAGE_LABEL[fwd]}</small> : c.stage === "claimed" ? <small>소유자 서명 후 자동</small> : null}
+            </button>
+          </div>
+        )}
+        {(targets.some((t) => t === "rejected" || t === "withdrawn") || (isMine && c.stage === "claimed")) && (
+          <div className="actions" style={{ justifyContent: "flex-start", marginTop: 8 }}>
+            {targets.filter((t) => t === "rejected" || t === "withdrawn").map((t) => (
+              <button key={t} className="btn small danger" disabled={busy} onClick={() => changeStage(t)}>{t === "rejected" ? "반려 처리" : "철회 처리"}</button>
             ))}
             {isMine && c.stage === "claimed" && <button className="btn small ghost" disabled={busy} onClick={release}>수임 반환</button>}
           </div>
@@ -213,7 +245,7 @@ export default function CaseWorkspace({ id }: { id: string }) {
         )}
       </section>
 
-      {(c.stage === "claimed" || d.contract) && <ContractBox d={d} canEdit={isMine && c.stage === "claimed" && !c.locked} onDone={load} />}
+      {(c.stage === "claimed" || d.contract) && <div id="contract"><ContractBox d={d} canEdit={isMine && c.stage === "claimed" && !c.locked} onDone={load} /></div>}
 
       <section className="card">
         <h2>현장조사·부담금</h2>
@@ -231,6 +263,7 @@ export default function CaseWorkspace({ id }: { id: string }) {
           <p className="sub" style={{ margin: 0 }}>{c.locked ? "잠긴 사건입니다." : isMine ? "이 단계에서는 현장조사를 고칠 수 없습니다." : "담당 사무소만 입력할 수 있습니다."}</p>
         )}
       </section>
+      <div id="survey" />
       {surveyOpen && showSurvey && (
         <SelfCheck key={surveyKey} survey={{
           caseId: c.id, address: c.address, initial: init.form, onSaved: load, caseNo: c.case_no,
@@ -259,6 +292,8 @@ export default function CaseWorkspace({ id }: { id: string }) {
               <td style={{ width: 170 }} className="small muted">{fmtDateTime(l.at)}</td>
               <td>{ACTION_LABEL[l.action] ?? l.action}
                 {l.detail?.to && <span className="muted small"> → {STAGE_LABEL[l.detail.to as Stage] ?? l.detail.to}</span>}
+                {l.detail?.back === true && <span className="pill warn">되돌림</span>}
+                {typeof l.detail?.note === "string" && l.detail.note && <div className="small muted">사유·메모: {l.detail.note}</div>}
                 {l.detail?.fee_krw != null && <span className="muted small"> · {won(l.detail.fee_krw)}</span>}
               </td>
             </tr>

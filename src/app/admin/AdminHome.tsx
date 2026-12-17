@@ -6,7 +6,7 @@ import { nextStages, STAGE_LABEL, STAGES, type Stage } from "@/domain/workflow";
 import { api, fmtDateTime, won } from "../_components/api";
 import { StagePill } from "../_components/StageBar";
 import OfficeDocs from "../_components/OfficeDocs";
-import { NextSteps } from "../_components/Journey";
+import { JourneyMini, NextSteps, StageFilter, stageFilterMatch, type StageFilterValue } from "../_components/Journey";
 import { PARTNER_TERMS_VERSION } from "@/partnerTerms";
 
 type Setting = { key: string; value: boolean | string; description: string; updated_at: string };
@@ -37,7 +37,7 @@ const TYPE: Record<string, string> = { multi_unit: "다세대", multi_household:
 const VERDICT: Record<string, string> = { eligible: "대상", ineligible: "비대상", needs_review: "확인 필요" };
 // claimed / contracted happen only through claim and contract signing
 // claimed → submitted goes through the office's release, not a stage change
-const ADMIN_TARGETS = (s: Stage) => nextStages(s, "admin").filter((t) => t !== "claimed" && t !== "contracted" && !(s === "claimed" && t === "submitted"));
+const ADMIN_TARGETS = (s: Stage) => nextStages(s, "admin").filter((t) => t !== "claimed" && !(t === "contracted" && s === "claimed") && !(s === "claimed" && t === "submitted"));
 
 /** 배정 대기·계약 전 사건의 배정 패널: 신청한 사무소, 운영 사무소, 다른 승인 사무소 */
 function AssignPanel({ c, apps, offices, busy, act }: { c: Case; apps: Application[]; offices: Office[]; busy: string; act: (k: string, fn: () => Promise<unknown>) => void }) {
@@ -96,7 +96,7 @@ export default function AdminHome() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [denied, setDenied] = useState<"login" | "admin" | null>(null);
-  const [filter, setFilter] = useState<Stage | "open" | "all">("open");
+  const [filter, setFilter] = useState<StageFilterValue>("open");
   const [busy, setBusy] = useState("");
   const [docsFor, setDocsFor] = useState("");
 
@@ -112,9 +112,7 @@ export default function AdminHome() {
 
   const cases = useMemo(() => {
     if (!data) return [];
-    if (filter === "all") return data.cases;
-    if (filter === "open") return data.cases.filter((c) => !["approved", "rejected", "withdrawn"].includes(c.stage));
-    return data.cases.filter((c) => c.stage === filter);
+    return data.cases.filter((c) => stageFilterMatch(c.stage, filter));
   }, [data, filter]);
 
   if (denied === "login") return (
@@ -144,11 +142,7 @@ export default function AdminHome() {
       <section className="card">
         <h2>사건 ({cases.length})</h2>
         <div className="actions" style={{ justifyContent: "flex-start", marginBottom: 10 }}>
-          <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} style={{ maxWidth: 220 }}>
-            <option value="open">진행 중 전체</option>
-            <option value="all">전체 (종료 포함)</option>
-            {STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
-          </select>
+          <StageFilter stages={data.cases.map((c) => c.stage)} value={filter} onChange={setFilter} />
           <button className="btn small ghost" onClick={load}>새로고침</button>
         </div>
         <div className="scroll">
@@ -161,7 +155,7 @@ export default function AdminHome() {
                 return (
                   <tr key={c.id}>
                     <td style={{ whiteSpace: "nowrap" }}><Link href={`/partner/cases/${c.id}`}><strong>{c.case_no}</strong></Link><div className="small muted">{fmtDateTime(c.created_at)}</div>{c.submitted_anonymously && <span className="pill" style={{ marginLeft: 0 }}>비로그인</span>}</td>
-                    <td><StagePill stage={c.stage} />{c.locked && <span className="pill bad">잠금</span>}</td>
+                    <td><StagePill stage={c.stage} />{c.locked && <span className="pill bad">잠금</span>}<JourneyMini stage={c.stage} /></td>
                     <td style={{ minWidth: 220 }}>
                       {c.address}
                       <div className="small muted">{[c.building_type && TYPE[c.building_type], c.est_violation_area != null && `위반 ${c.est_violation_area}㎡`, c.completed_by_cutoff === "no" && "2024년 이후 완공"].filter(Boolean).join(" · ")}</div>

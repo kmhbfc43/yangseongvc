@@ -583,3 +583,24 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .notify.hl { border: 2px solid var(--stamp-ink, #b7791f); background: #fffaf0; }
 .notify-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
 .notify-text { white-space: pre-wrap; word-break: keep-all; font-family: inherit; font-size: 13.5px; line-height: 1.55; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; color: var(--text); }
+
+/* 단계별 목록 칩 */
+.stagefilter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; flex: 1 1 100%; }
+.stagefilter button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--text); font-size: 13.5px; cursor: pointer; }
+.stagefilter button .n { min-width: 20px; padding: 0 6px; border-radius: 999px; background: #eef1f4; color: var(--ink); font-size: 12px; font-weight: 700; text-align: center; }
+.stagefilter button.zero { color: var(--faint); }
+.stagefilter button.zero .n { background: #f4f6f8; color: var(--faint); font-weight: 500; }
+.stagefilter button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.stagefilter button.on .n { background: #fff; color: var(--ink); }
+/* 표 안 작은 진행 표시 */
+.jmini { display: flex; align-items: center; gap: 2px; margin-top: 6px; white-space: nowrap; }
+.jmini i { width: 9px; height: 9px; border-radius: 2px; background: #e3e7ec; }
+.jmini i.done { background: var(--ink); }
+.jmini i.now { background: var(--stamp); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.jmini i.stopped { background: var(--bad); }
+.jmini small { margin-left: 6px; font-size: 11.5px; color: var(--muted); }
+/* 사건 화면 단계 진행 버튼 */
+.stagebar { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 8px; margin-top: 14px; }
+.stagebar .btn { display: grid; justify-items: center; gap: 2px; padding: 10px 8px; line-height: 1.25; }
+.stagebar .btn small { font-size: 12px; font-weight: 500; opacity: .8; }
+.stagebar .btn:disabled { opacity: .45; }

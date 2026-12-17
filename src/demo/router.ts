@@ -128,8 +128,12 @@ const routes: [string, RegExp, Handler][] = [
   ["POST", /^\/api\/cases\/([^/]+)\/stage$/, (s, m, b) => {
     const c = caseById(s, m[1]!);
     if (!canTransition(c.stage as Stage, b.to as Stage, "admin")) fail("이 단계로 바꿀 수 없습니다.");
-    log(c, "stage_changed", { from: c.stage, to: b.to });
-    c.stage = b.to; if (b.to === "filed") c.filed_at = b.filedAt ?? kstToday();
+    const order = ["submitted", "claimed", "contracted", "surveying", "filed", "under_review", "fine_issued", "approved"];
+    const back = order.indexOf(b.to) >= 0 && order.indexOf(c.stage) > order.indexOf(b.to);
+    log(c, "stage_changed", { from: c.stage, to: b.to, note: b.note ?? null, back });
+    if (b.to === "filed" && c.stage === "surveying") c.filed_at = b.filedAt ?? kstToday();
+    if (b.to === "surveying" && c.stage === "filed") c.filed_at = null;
+    c.stage = b.to;
     return null;
   }],
   ["POST", /^\/api\/cases\/([^/]+)\/release$/, (s, m) => { const c = caseById(s, m[1]!); c.office_id = null; c.stage = "submitted"; c.contract = null; log(c, "case_released"); return null; }],

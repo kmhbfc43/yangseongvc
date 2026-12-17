@@ -45,7 +45,24 @@ export const TRANSITIONS: ReadonlyArray<readonly [Stage, Stage, readonly Role[]]
   ["fine_issued", "approved", ["architect"]],
   ["submitted", "withdrawn", ["citizen"]],
   ["claimed", "withdrawn", ["citizen"]],
+  // 이전 단계로 (계약 체결 이후만. 계약 서명은 되돌리지 않음)
+  ["surveying", "contracted", ["architect"]],
+  ["filed", "surveying", ["architect"]],
+  ["under_review", "filed", ["architect"]],
+  ["fine_issued", "under_review", ["architect"]],
+  ["approved", "fine_issued", ["architect"]],
+  ["rejected", "filed", ["architect"]],
 ];
+
+/** 진행 순서 (앞으로 가는 단계) */
+export const FORWARD: Partial<Record<Stage, Stage>> = {
+  submitted: "claimed", claimed: "contracted", contracted: "surveying", surveying: "filed",
+  filed: "under_review", under_review: "fine_issued", fine_issued: "approved",
+};
+/** 「이전 단계로」 되돌릴 곳 (TRANSITIONS에 있는 것만) */
+export const BACK: Partial<Record<Stage, Stage>> = {
+  surveying: "contracted", filed: "surveying", under_review: "filed", fine_issued: "under_review", approved: "fine_issued", rejected: "filed",
+};
 
 export const TERMINAL: readonly Stage[] = ["approved", "rejected", "withdrawn"];
 

@@ -251,3 +251,26 @@ describe("공개 사무소 목록 (제3자 제공 받는 곳 안내)", () => {
     expect(Object.keys(rows[0]!).sort()).toEqual(["address", "is_operator", "name", "phone", "representative_name", "service_sigungu"]);
   });
 });
+
+describe("이전 단계로 되돌리기 (2026-12-17)", () => {
+  const at = async (c: string, stage: string, filed: string | null = null) =>
+    db.exec(`select set_config('app.bypass_guard','on',false); update public.cases set office_id='${opOffice}', stage='${stage}', filed_at=${filed ? `'${filed}'` : "null"} where id='${c}'; select set_config('app.bypass_guard','',false);`);
+  it("신고 → 현장조사로 되돌리면 신고일이 지워지고, 기록에 back 표시", async () => {
+    const c = await submit("서울특별시 마포구 연남로 77");
+    await at(c, "filed", "2026-12-20");
+    await as(db, U.ours, `select public.transition_case($1,'surveying','신고서 보완')`, [c]);
+    const r = (await db.query<{ stage: string; filed_at: string | null }>(`select stage, filed_at from public.cases where id=$1`, [c])).rows[0]!;
+    expect(r.stage).toBe("surveying");
+    expect(r.filed_at).toBeNull();
+    const log = (await db.query<{ detail: { back: boolean; from: string; note: string } }>(`select detail from public.audit_log where case_id=$1 and action='stage_changed' order by at desc limit 1`, [c])).rows[0]!;
+    expect(log.detail).toMatchObject({ back: true, from: "filed", note: "신고서 보완" });
+  });
+  it("계약 체결은 되돌릴 수 없고, 소유자는 되돌릴 수 없음", async () => {
+    const c = await submit("서울특별시 마포구 연남로 78");
+    await at(c, "contracted");
+    expect(await asErr(db, U.ours, `select public.transition_case($1,'claimed')`, [c])).toMatch(/use_dedicated_function|transition_not_allowed/);
+    await at(c, "under_review");
+    expect(await asErr(db, U.citizen, `select public.transition_case($1,'filed')`, [c])).toMatch(/transition_not_allowed|forbidden/);
+    await as(db, U.ours, `select public.transition_case($1,'filed')`, [c]);
+  });
+});
