@@ -4,6 +4,7 @@
  * 기존 엔진(checkEligibility, estimateCase)에 대표값을 넣어 판단하고, 금액은 '범위'로 돌려줍니다.
  * 상세 계산기와 같은 규칙을 쓰므로 두 화면의 결론이 어긋나지 않습니다.
  */
+import type { StructureKey } from "./stdValueTables";
 import { checkEligibility, type BuildingType, type EligibilityInput } from "./eligibility";
 import { estimateCase, penaltyPerRound, stdValuePerSqm, type CaseEstimateInput, type ViolationItem } from "./fees";
 
@@ -27,6 +28,8 @@ export interface EasyAnswers {
   paid: EasyPaid;
   /** 주소로 불러온 건축물대장 주용도가 이번 특별법 대상이 아닌 공동주택일 때 (아파트·연립주택) */
   registeredAs?: "apartment" | "row_house" | null;
+  /** 주소로 불러온 건물 구조·㎡당 개별공시지가 — 있으면 시가표준액을 지수표로 계산 */
+  std?: { structure: StructureKey | null; landPricePerSqm: number | null } | null;
 }
 
 export const VIOLATION_LABEL: Record<EasyViolation, string> = {
@@ -114,8 +117,11 @@ function items(a: EasyAnswers, area: number, smallTest: number | null, paidRound
 function estimateFor(a: EasyAnswers, area: number, small: boolean, paidRounds: number, asOfDate: string | null, rate: FloorRate) {
   const base: Omit<CaseEstimateInput, "fine"> = {
     asOfDate,
-    // 상세 계산기의 기본값과 같은 추정 (구조·용도·위치 지수 1, 잔가율 0.8)
-    stdValue: { mode: "estimated", structureIndex: 1, usageIndex: 1, locationIndex: 1, residualRate: 0.8 },
+    // 주소로 공시지가를 불러왔으면 지수표로 (위반 부분은 2023년에 지은 것으로 보아 가장 높게),
+    // 아니면 상세 계산기의 기본값과 같은 추정 (구조·용도·위치 지수 1, 잔가율 0.8)
+    stdValue: a.std?.landPricePerSqm
+      ? { mode: "computed", structure: a.std.structure ?? "rc", usage: a.building === "ngs_building" ? "commercial" : "housing", landPricePerSqm: a.std.landPricePerSqm, builtYear: 2023 }
+      : { mode: "estimated", structureIndex: 1, usageIndex: 1, locationIndex: 1, residualRate: 0.8 },
     items: items(a, area, small ? 55 : null, paidRounds, rate),
     penalty: { isResidential: true, areaForSmallTest: small ? 55 : null, otherItemsQualifyForReduction: false },
     tax: {},

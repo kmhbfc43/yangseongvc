@@ -1,3 +1,4 @@
+import { STRUCTURES, type StructureKey } from "@/domain/stdValueTables";
 import { normalizePhone } from "@/phone";
 import { z } from "zod";
 
@@ -69,6 +70,9 @@ export const EligibilitySchema = z.object({
 
 const index = z.number().positive().max(5);
 
+const structureKey = z.enum(Object.keys(STRUCTURES) as [StructureKey, ...StructureKey[]]);
+const builtYear = z.number().int().min(1900).max(2100);
+
 export const EstimateSchema = z.object({
   /** 기준일 (보통 신고일). 없으면 서버가 오늘 날짜(한국 시간)를 사용 */
   asOfDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
@@ -81,6 +85,15 @@ export const EstimateSchema = z.object({
       usageIndex: index,
       locationIndex: index,
       residualRate: z.number().positive().max(1),
+      adjustment: index.optional(),
+    }),
+    z.object({
+      mode: z.literal("computed"),
+      basePrice: won.optional(),
+      structure: structureKey,
+      usage: z.enum(["housing", "apartment", "commercial"]),
+      landPricePerSqm: won.nullable().optional(),
+      builtYear: builtYear.nullable().optional(),
       adjustment: index.optional(),
     }),
   ]),
@@ -96,6 +109,8 @@ export const EstimateSchema = z.object({
         previouslyPenalized: z.boolean(),
         createsFloorArea: z.boolean(),
         smallTestArea: area.nullable().optional(),
+        structure: structureKey.optional(),
+        builtYear: builtYear.nullable().optional(),
       }),
     )
     .min(1)

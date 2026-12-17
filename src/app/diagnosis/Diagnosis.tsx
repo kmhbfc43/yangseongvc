@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { checkEligibility, estimateCase } from "@/domain";
+import { checkEligibility, estimateCase, stdValuePerSqm, locationIndex, residualRate, structureFromRegister, STRUCTURES, USAGES, type StructureKey } from "@/domain";
 import type { ExclusionZone } from "@/domain/eligibility";
 import { api } from "../_components/api";
 import ApplyForm from "../_components/ApplyForm";
@@ -15,7 +15,9 @@ type Building = "villa" | "multi_household" | "detached" | "ngs_building";
 type VType = "rooftop" | "balcony" | "piloti" | "whole_building" | "split_units" | "ngs_housing";
 type Permit = "permit" | "report" | "unknown";
 type YNU = "yes" | "no" | "unknown";
-interface Item { id: string; type: VType; area: number; permit: Permit; penalized: boolean }
+/** 위반 부분 구조: 건물과 같음 또는 따로 */
+type ItemStruct = "same" | "panel" | "light_steel" | "brick" | "steel";
+interface Item { id: string; type: VType; area: number; permit: Permit; penalized: boolean; structure: ItemStruct; year: number }
 interface W {
   parcel: Record<string, string | null> | null; roadAddr: string; jibunAddr: string; mainPurpose: string | null;
   building: Building | null;
@@ -24,15 +26,18 @@ interface W {
   completed: YNU; nfSince: YNU;
   priorCount: number; priorPaid: number; unpaid: YNU; unpaidAmount: number;
   landRight: LandRight; road: "ok" | "narrow" | "unknown"; zones: ExclusionZone[];
-  stdMode: "estimated" | "official"; official: number;
+  stdMode: "computed" | "official"; official: number;
+  /** 시가표준액 지수표 계산용: 건물 구조, 사용승인(신축) 연도, ㎡당 개별공시지가 */
+  structure: StructureKey; builtYear: number; landPrice: number; landPriceYear: number | null; structureText: string | null;
 }
 const EMPTY: W = {
   parcel: null, roadAddr: "", jibunAddr: "", mainPurpose: null, building: null,
   legalTotal: 0, allResidential: true, legalResi: 0, unitLegal: 0, items: [],
   completed: "yes", nfSince: "yes", priorCount: 0, priorPaid: 0, unpaid: "no", unpaidAmount: 0,
-  landRight: "owned", road: "ok", zones: [], stdMode: "estimated", official: 0,
+  landRight: "owned", road: "ok", zones: [], stdMode: "computed", official: 0,
+  structure: "rc", builtYear: 0, landPrice: 0, landPriceYear: null, structureText: null,
 };
-const STORE = "diagnosis-v1";
+const STORE = "diagnosis-v2";
 const STEPS = ["address", "building", "size", "items", "completed", "history", "site", "value"] as const;
 type Step = (typeof STEPS)[number];
 
@@ -60,7 +65,13 @@ const ZONES: [ExclusionZone, string][] = [
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const manwon = (n: number) => (n >= 10000 ? `${Math.round(n / 10000).toLocaleString("ko-KR")}만 원` : won(n));
 let seq = 0;
-const newItem = (type: VType): Item => ({ id: `i${Date.now()}${++seq}`, type, area: type === "balcony" ? 5 : 15, permit: "unknown", penalized: false });
+// 옥탑은 판넬로 짓는 경우가 많아 판넬을 기본으로, 나머지는 건물과 같은 구조. 지은 해 모르면 2023년(가장 높게 계산)
+const newItem = (type: VType): Item => ({ id: `i${Date.now()}${++seq}`, type, area: type === "balcony" ? 5 : 15, permit: "unknown", penalized: false, structure: type === "rooftop" ? "panel" : "same", year: 2023 });
+const ITEM_STRUCT: [ItemStruct, string][] = [["same", "건물과 같음"], ["panel", "샌드위치 판넬"], ["light_steel", "경량철골"], ["brick", "벽돌·블록"], ["steel", "철골"]];
+const MAIN_STRUCT: [StructureKey, string, string][] = [
+  ["rc", "철근콘크리트", "대부분의 빌라·다가구"], ["brick", "벽돌(연와조)", "오래된 단독·다가구"], ["cement_brick", "시멘트벽돌", ""],
+  ["steel", "철골", ""], ["light_steel", "경량철골", ""], ["block", "블록", ""], ["panel", "샌드위치 판넬", ""], ["wood", "목조", ""],
+];
 
 /* ───────────────── 큰 조작부 ───────────────── */
 function Knob({ value, onChange, min = 0, max, step = 1, unit, chips, big }: {
@@ -80,7 +91,7 @@ function Knob({ value, onChange, min = 0, max, step = 1, unit, chips, big }: {
       </div>
       <input type="range" min={min} max={max} step={step} value={Math.min(value, max)} onChange={(e) => onChange(Number(e.target.value))} aria-label={unit} />
       {big && value > 0 && <div className="knob-big">{big(value)}</div>}
-      {chips && <div className="chips">{chips.map((c) => <button type="button" key={c} className={`chip ${c === value ? "on" : ""}`} onClick={() => onChange(c)}>{c.toLocaleString("ko-KR")}{unit}</button>)}</div>}
+      {chips && <div className="chips">{chips.map((c) => <button type="button" key={c} className={`chip ${c === value ? "on" : ""}`} onClick={() => onChange(c)}>{unit === "년" ? c : c.toLocaleString("ko-KR")}{unit}</button>)}</div>}
     </div>
   );
 }
@@ -99,6 +110,14 @@ function Cards<T extends string>({ value, onChange, options, pictos }: { value: 
 }
 
 /* ───────────────── 계산 (건축사 계산기와 같은 엔진) ───────────────── */
+const KST_YEAR = () => Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+function buildingIdx(w: W) {
+  const age = w.builtYear > 0 ? Math.max(0, KST_YEAR() - w.builtYear) : 0;
+  return {
+    structure: String(STRUCTURES[w.structure].index), usage: String(USAGES[w.building === "ngs_building" ? "commercial" : "housing"].index),
+    location: String(w.landPrice > 0 ? locationIndex(w.landPrice).index : 1), residual: String(residualRate(w.structure, age)),
+  };
+}
 function compute(w: W) {
   const r2 = (x: number) => Math.round(x * 100) / 100;
   const items = w.items.filter((x) => x.area > 0);
@@ -124,12 +143,16 @@ function compute(w: W) {
   const engineItems = items.map((x, i) => ({
     id: x.id, label: `${i + 1}. ${V_LABEL[x.type]}`, kind: kindOf(x), areaSqm: r2(x.area), previouslyPenalized: penalizedOf(x), createsFloorArea: ADDS_FLOOR(x.type),
     ...(type === "multi_unit" ? { smallTestArea: r2(unitAfter) } : {}),
+    // 위반 부분 자기 구조·지은 해 (증축연도를 신축연도로)
+    ...(x.structure !== "same" ? { structure: x.structure as StructureKey } : {}),
+    builtYear: x.year,
   }));
   const kst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   const estimate = engineItems.length ? {
     asOfDate: kst,
     stdValue: w.stdMode === "official" && w.official > 0 ? { mode: "official" as const, perSqm: Math.round(w.official) }
-      : { mode: "estimated" as const, structureIndex: 1, usageIndex: 1, locationIndex: 1, residualRate: 0.8 },
+      : { mode: "computed" as const, structure: w.structure, usage: w.building === "ngs_building" ? "commercial" as const : "housing" as const,
+          landPricePerSqm: w.landPrice > 0 ? Math.round(w.landPrice) : null, builtYear: w.builtYear > 0 ? w.builtYear : null },
     items: engineItems,
     penalty: { isResidential: true, areaForSmallTest: type === "multi_unit" ? null : r2(total) },
     fine: { priorPenaltyCount: w.priorCount, priorPenaltyPaid: w.priorPaid },
@@ -148,7 +171,8 @@ function compute(w: W) {
     landRight: w.landRight, unpaid: w.unpaid, unpaidAmount: w.unpaidAmount ? String(w.unpaidAmount) : "",
     priorCount: String(w.priorCount), priorPaid: String(w.priorPaid), unitIncrease: w.items.some((x) => x.type === "split_units"), asOfDate: "",
     stdMode: w.stdMode === "official" && w.official > 0 ? "official" : "estimated", official: w.official ? String(w.official) : "", officialYear: "",
-    idx: { structure: "1", usage: "1", location: "1", residual: "0.8" },
+    // 건축사 계산기에는 건물 기준 지수로 옮김 (항목별 구조 차이는 접수 기록의 계산 입력값에 남음)
+    idx: buildingIdx(w),
     ordinanceRate: "", smallReduction: "", aggravation: "", requiredSlots: "", costPerSlot: "",
   };
   return { eligibility, estimate, form, eligRes: checkEligibility(eligibility), estRes: estimate ? estimateCase(estimate) : null, added };
@@ -156,7 +180,11 @@ function compute(w: W) {
 
 /* ───────────────── 화면 ───────────────── */
 type Found = { candidate: { roadAddr: string; jibunAddr: string; buildingName: string | null }; parcel: Record<string, string | null> };
-type LookupRes = { prefill: { fields: { key: string; value: unknown }[]; forms: { mainPurpose: string | null; legalFloorArea: number | null } } };
+type LookupRes = { prefill: {
+  fields: { key: string; value: unknown }[];
+  forms: { mainPurpose: string | null; legalFloorArea: number | null; structure: string | null; useApprovalDate: string | null };
+  estimateHints?: { landPricePerSqm: number | null; landPriceYear: number | null };
+} };
 const VERDICT: Record<string, [string, string, string]> = {
   eligible: ["likely", "가능성 높음", "입력하신 내용으로는 양성화 대상입니다"],
   needs_review: ["check", "확인 필요", "건축사 확인이 필요한 부분이 있습니다"],
@@ -203,7 +231,12 @@ export default function Diagnosis() {
       const resi = Number(field("residentialFloorArea") ?? 0) || 0;
       const units = field("unitExclusiveAreas") as { area: number }[] | undefined;
       const zones = (Array.isArray(field("zones")) ? field("zones") : []) as ExclusionZone[];
-      setW((x) => ({ ...x, mainPurpose: main, building: building ?? x.building, legalTotal: Math.round(total * 100) / 100 || x.legalTotal,
+      const struct = structureFromRegister(res.prefill.forms.structure);
+      const approval = Number((res.prefill.forms.useApprovalDate ?? "").slice(0, 4)) || 0;
+      const lp = res.prefill.estimateHints?.landPricePerSqm ?? 0;
+      setW((x) => ({ ...x, mainPurpose: main, building: building ?? x.building,
+        structure: struct ?? x.structure, structureText: res.prefill.forms.structure, builtYear: approval || x.builtYear,
+        landPrice: lp || x.landPrice, landPriceYear: res.prefill.estimateHints?.landPriceYear ?? null, legalTotal: Math.round(total * 100) / 100 || x.legalTotal,
         allResidential: !resi || Math.abs(resi - total) < 0.5, legalResi: Math.round(resi * 100) / 100, unitLegal: units?.length ? Math.round(units[0]!.area * 100) / 100 : x.unitLegal, zones }));
     } catch { /* 대장 없이 계속 */ } finally { setLoadingReg(false); }
   }
@@ -250,7 +283,15 @@ export default function Diagnosis() {
                   ))}</tbody></table>
                 </div>
               ))}
-              {e.stdValue && <p className="small muted">1㎡당 시가표준액 {won(e.stdValue.perSqm)}{e.stdValue.estimated ? " (추정 — 고지서·위택스 값이 있으면 더 정확합니다)" : ""}</p>}
+              <div className="line-group">
+                <h3>1㎡당 시가표준액</h3>
+                <table className="t"><tbody>
+                  {[e.stdValue.line, ...(e.stdValue.items ?? []).map((x) => x.line)].map((l, k) => (
+                    <tr key={k}><td>{l.label}<div className="small muted">{l.formula}</div></td><td className="num">{won(l.amount)}</td></tr>
+                  ))}
+                </tbody></table>
+                {e.stdValue.estimated && <p className="small muted">지수표로 계산한 값입니다. 고지서·위택스 값이 있으면 그 값이 정확합니다.</p>}
+              </div>
               {e.warnings.length > 0 && (<>
                 <p className="small" style={{ margin: "10px 0 4px" }}>건축사가 확인할 점</p>
                 <ul className="small muted" style={{ marginTop: 0 }}>{e.warnings.map((x, k) => <li key={k}>{x}</li>)}</ul>
@@ -357,6 +398,14 @@ export default function Diagnosis() {
               </div>
               <p className="small muted" style={{ margin: "6px 0 0" }}>허가 대상은 이행강제금 비율 100%, 신고 대상은 70%로 계산합니다. 모르면 100%로 계산합니다.</p>
             </>)}
+            {ADDS_FLOOR(x.type) && (<>
+              <p className="small muted" style={{ margin: "12px 0 6px" }}>무엇으로 지었나요? (시가표준액이 달라집니다)</p>
+              <div className="toggle-row">
+                {ITEM_STRUCT.map(([k, l]) => <button key={k} type="button" className={`chip ${x.structure === k ? "on" : ""}`} onClick={() => set({ items: w.items.map((y) => y.id === x.id ? { ...y, structure: k } : y) })}>{l}</button>)}
+              </div>
+              <p className="small muted" style={{ margin: "12px 0 6px" }}>언제 지었나요? 모르면 2023년으로 두세요 (가장 높게 계산됩니다).</p>
+              <Knob value={x.year} onChange={(v) => set({ items: w.items.map((y) => y.id === x.id ? { ...y, year: Math.round(v) } : y) })} min={1970} max={2023} unit="년" chips={[2005, 2010, 2015, 2020, 2023]} />
+            </>)}
             <label className="check-line"><input type="checkbox" checked={x.penalized} onChange={(e) => set({ items: w.items.map((y) => y.id === x.id ? { ...y, penalized: e.target.checked } : y) })} /> 이 부분 때문에 이행강제금 고지서를 받은 적이 있음</label>
           </div>
         ))}
@@ -403,10 +452,28 @@ export default function Diagnosis() {
       </>)}
 
       {step === "value" && (<>
-        <h1>건물의 시가표준액을 아시나요?</h1>
-        <p className="help">이행강제금·과태료·취득세가 모두 이 값으로 계산됩니다. 재산세 고지서나 위택스의 「건축물 시가표준액」을 1㎡당 금액으로 넣으면 가장 정확합니다.</p>
-        <Cards value={w.stdMode} onChange={(v) => set({ stdMode: v })} options={[["estimated", "모름 — 평균값으로 추정", "1㎡당 약 69만 원으로 계산합니다"], ["official", "고지서·위택스 값을 넣을게요"]]} />
-        {w.stdMode === "official" && <div style={{ marginTop: 14 }}><Knob value={w.official} onChange={(v) => set({ official: v })} max={3_000_000} step={10_000} unit="원/㎡" chips={[400_000, 600_000, 800_000, 1_000_000]} big={manwon} /></div>}
+        <h1>시가표준액을 계산할게요</h1>
+        <p className="help">이행강제금·과태료·취득세가 모두 이 값으로 정해집니다. 구청과 같은 방식(건물신축가격기준액 × 구조 × 용도 × 위치 × 잔가율)으로 계산합니다.{w.parcel ? " 건축물대장과 토지 정보에서 불러온 값을 넣어 두었습니다." : ""}</p>
+        {w.stdMode === "computed" ? (<>
+          <p className="help" style={{ marginBottom: 8 }}>건물 구조{w.structureText ? ` — 대장: 「${w.structureText}」` : ""}</p>
+          <div className="toggle-row wrap">
+            {MAIN_STRUCT.map(([k, l]) => <button key={k} type="button" className={`chip ${w.structure === k ? "on" : ""}`} onClick={() => set({ structure: k })}>{l}</button>)}
+          </div>
+          <p className="help" style={{ margin: "18px 0 8px" }}>사용승인(준공) 연도</p>
+          <Knob value={w.builtYear} onChange={(v) => set({ builtYear: Math.round(v) })} min={1950} max={KST_YEAR()} unit="년" chips={[1990, 2000, 2010, 2020]} />
+          <p className="help" style={{ margin: "18px 0 8px" }}>땅의 ㎡당 개별공시지가{w.landPriceYear ? ` (${w.landPriceYear}년 공시)` : ""} — 위치지수를 정합니다</p>
+          <Knob value={w.landPrice} onChange={(v) => set({ landPrice: v })} max={30_000_000} step={10_000} unit="원/㎡" chips={[1_000_000, 3_000_000, 5_000_000, 8_000_000]} big={(v) => `${manwon(v)} · 위치지수 ${locationIndex(v).index}`} />
+          {(() => {
+            const sv = stdValuePerSqm({ mode: "computed", structure: w.structure, usage: w.building === "ngs_building" ? "commercial" : "housing", landPricePerSqm: w.landPrice || null, builtYear: w.builtYear || null },
+              new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()));
+            return <div className="note info" style={{ marginTop: 14 }}>건물 1㎡당 시가표준액 약 <strong>{won(sv.perSqm)}</strong><div className="small muted" style={{ marginTop: 4 }}>{sv.line.formula}</div></div>;
+          })()}
+          <button type="button" className="btn link small" style={{ marginTop: 10 }} onClick={() => set({ stdMode: "official" })}>고지서·위택스의 시가표준액을 직접 넣을게요</button>
+        </>) : (<>
+          <p className="help">재산세 고지서나 위택스 「건축물 시가표준액」의 1㎡당 금액입니다.</p>
+          <Knob value={w.official} onChange={(v) => set({ official: v })} max={3_000_000} step={10_000} unit="원/㎡" chips={[400_000, 600_000, 800_000, 1_000_000]} big={manwon} />
+          <button type="button" className="btn link small" style={{ marginTop: 10 }} onClick={() => set({ stdMode: "computed" })}>모름 — 건물 정보로 계산할게요</button>
+        </>)}
       </>)}
 
       <div className="nav">

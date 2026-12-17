@@ -9,6 +9,7 @@ import ApplyForm from "../_components/ApplyForm";
 import ParcelMap from "../_components/ParcelMap";
 import { api } from "../_components/api";
 import { cleanAddressQuery } from "@/addressQuery";
+import { structureFromRegister, type StructureKey } from "@/domain/stdValueTables";
 import { Picto } from "../_components/Pictos";
 
 type StepId = "address" | "violations" | "building" | "completed" | "size" | "half" | "area" | "paid";
@@ -25,11 +26,14 @@ type Reg = {
   noRegister: boolean;
   /** 대장 주용도가 특별법 대상이 아닌 공동주택 */
   registeredAs: "apartment" | "row_house" | null;
+  /** 시가표준액 계산용: 대장 구조, ㎡당 개별공시지가 */
+  structure?: StructureKey | null; landPrice?: number | null;
 };
 type LookupRes = {
   prefill: {
     fields: { key: string; value: unknown }[];
-    forms: { mainPurpose: string | null; legalFloorArea: number | null; useApprovalDate: string | null };
+    forms: { mainPurpose: string | null; legalFloorArea: number | null; useApprovalDate: string | null; structure?: string | null };
+    estimateHints?: { landPricePerSqm: number | null };
   };
   sources: Record<string, { status: string }>;
 };
@@ -184,7 +188,7 @@ export default function EasyCheck() {
   const steps = useMemo(() => stepsFor(a), [a]);
   const step = steps[Math.min(i, steps.length - 1)]!;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
-  const result = useMemo(() => (done ? easyCheck({ ...a, registeredAs: reg?.registeredAs ?? null }, today) : null), [done, a, today, reg?.registeredAs]);
+  const result = useMemo(() => (done ? easyCheck({ ...a, registeredAs: reg?.registeredAs ?? null, std: reg?.landPrice ? { structure: reg.structure ?? null, landPricePerSqm: reg.landPrice } : null }, today) : null), [done, a, today, reg?.registeredAs, reg?.landPrice, reg?.structure]);
 
   const scrollTop = () => top.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   const nav = (ni: number, nd: boolean) => {
@@ -259,7 +263,8 @@ export default function EasyCheck() {
       const noRegister = titleOk && !main && !t && r.prefill.forms.legalFloorArea == null;
       const registeredAs = main && /아파트/.test(main) ? "apartment" : main && /연립/.test(main) ? "row_house" : null;
       setReg({ ...base, status: "ok", building, mainPurpose: main, floorArea: r.prefill.forms.legalFloorArea,
-        useApprovalDate: r.prefill.forms.useApprovalDate, zones, noRegister, registeredAs });
+        useApprovalDate: r.prefill.forms.useApprovalDate, zones, noRegister, registeredAs,
+        structure: structureFromRegister(r.prefill.forms.structure), landPrice: r.prefill.estimateHints?.landPricePerSqm ?? null });
       if (building) {
         setA((x) => (answeredRef.current.has("building") ? x : { ...x, building, size: "unknown" }));
       }

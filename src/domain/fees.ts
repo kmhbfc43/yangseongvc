@@ -1,4 +1,5 @@
 import { RULES, RULES_VERSION, type ViolationRateKey } from "./rules";
+import { locationIndex, residualRate, STD_TABLE_SOURCE, STRUCTURES, USAGES, type StructureKey, type UsageKey } from "./stdValueTables";
 
 /* ────────────────────────────── helpers ────────────────────────────── */
 
@@ -34,6 +35,21 @@ export type StdValueInput =
       locationIndex: number;
       residualRate: number; // 경과연수별 잔가율
       adjustment?: number; // 가감산율
+    }
+  | {
+      /**
+       * 지수표로 계산 (stdValueTables.ts — 행안부 훈령 별표 4~7).
+       * 위반 항목마다 구조·지은 해가 다르면 항목의 structure·builtYear가 우선 (증축연도를 신축연도로, 훈령 제20조 제3항)
+       */
+      mode: "computed";
+      basePrice?: number;
+      structure: StructureKey;
+      usage: UsageKey;
+      /** 건물 부속토지 ㎡당 개별공시지가 (원). 없으면 위치지수 1.00 */
+      landPricePerSqm?: number | null;
+      /** 신축(또는 증축) 연도. 없으면 경과연수 0 */
+      builtYear?: number | null;
+      adjustment?: number;
     };
 
 /**
@@ -44,6 +60,29 @@ export function stdValueYearFor(asOfDate: string): number {
   const y = Number(asOfDate.slice(0, 4));
   const m = Number(asOfDate.slice(5, 7));
   return m >= RULES.stdValueYearSwitchMonth.value ? y : y - 1;
+}
+
+/** 지수표 계산 한 번 (건물 전체 또는 위반 항목 하나) */
+function computedPerSqm(base: number, year: number, s: StructureKey, u: UsageKey, landPrice: number | null | undefined, builtYear: number | null | undefined, adj: number, label: string) {
+  const warnings: string[] = [];
+  const st = STRUCTURES[s];
+  const ui = USAGES[u].index;
+  const loc = landPrice != null && landPrice > 0 ? locationIndex(landPrice) : null;
+  if (!loc) warnings.push("개별공시지가가 없어 위치지수 1.00으로 계산했습니다 — 주소로 토지 정보를 불러오면 정확해집니다.");
+  const li = loc?.index ?? 1;
+  const age = builtYear ? Math.max(0, year - builtYear) : 0;
+  if (!builtYear) warnings.push(`${label}: 지은 해를 몰라 경과연수 0년(잔가율 100%)으로 계산했습니다.`);
+  const rr = residualRate(s, age);
+  const perSqm = Math.max(1000, floorTo(base * st.index * ui * li * rr * adj, 1000));
+  return {
+    perSqm, warnings,
+    line: {
+      label: `1㎡당 시가표준액 — ${label}`,
+      amount: perSqm,
+      formula: `${base.toLocaleString()} × 구조 ${st.index}(${st.label}) × 용도 ${ui} × 위치 ${li}${loc ? `(공시지가 ${loc.bracket})` : ""} × 잔가율 ${rr}(${age}년 경과, 내용연수 ${st.life}년)${adj !== 1 ? ` × 가감 ${adj}` : ""} (천원 미만 절사)`,
+      basis: STD_TABLE_SOURCE,
+    } as Line,
+  };
 }
 
 export function stdValuePerSqm(
@@ -77,6 +116,14 @@ export function stdValuePerSqm(
 
   let year = requiredYear ?? latestYear;
   let base = i.basePrice;
+  if (i.mode === "computed") {
+    if (base == null) {
+      if (table[year] == null) { warnings.push(`${year}년 건물신축가격기준액이 아직 등록되지 않아 ${latestYear}년 값으로 계산했습니다.`); year = latestYear; }
+      base = table[year]!;
+    }
+    const c = computedPerSqm(base, year, i.structure, i.usage, i.landPricePerSqm, i.builtYear, i.adjustment ?? 1, "건물");
+    return { perSqm: c.perSqm, estimated: true, valueYear: i.basePrice == null ? year : null, warnings: [...warnings, ...c.warnings], line: c.line };
+  }
   if (base == null) {
     if (table[year] == null) {
       warnings.push(`${year}년 건물신축가격기준액이 아직 등록되지 않아 ${latestYear}년 값으로 계산했습니다.`);
@@ -121,6 +168,11 @@ export interface ViolationItem {
   createsFloorArea: boolean;
   /** 이 항목이 속한 세대의 세대면적 (다세대는 세대별로 60㎡ 감경 판단). 없으면 ctx.areaForSmallTest */
   smallTestArea?: number | null;
+  /** 지수표 계산(mode "computed")에서 이 위반 부분의 구조·지은 해 (없으면 건물 값) */
+  structure?: StructureKey;
+  builtYear?: number | null;
+  /** 계산 중 채움: 이 항목에 적용한 1㎡당 시가표준액 */
+  perSqm?: number;
 }
 
 export interface PenaltyContext {
@@ -166,11 +218,11 @@ export function penaltyPerRound(
     if (it.kind === "other") {
       const share = Math.min(it.otherShare ?? RULES.otherViolationMaxShareOfStdValue.value, RULES.otherViolationMaxShareOfStdValue.value);
       if (it.otherShare == null) warnings.push(`'${it.label}': 별표 15 비율 미입력 — 상한 10%로 계산`);
-      amount = perSqm * it.areaSqm * share;
+      amount = (it.perSqm ?? perSqm) * it.areaSqm * share;
       lines.push({
         label: it.label,
         amount,
-        formula: `${won(perSqm)} × ${it.areaSqm}㎡ × ${(share * 100).toFixed(1)}%`,
+        formula: `${won(it.perSqm ?? perSqm)} × ${it.areaSqm}㎡ × ${(share * 100).toFixed(1)}%`,
         basis: RULES.otherViolationMaxShareOfStdValue.source,
       });
     } else {
@@ -180,11 +232,11 @@ export function penaltyPerRound(
         rate = Math.min(statutory, Math.max(it.ordinanceRate, RULES.penaltyRateOrdinanceFloor.value));
         if (rate !== it.ordinanceRate) warnings.push(`'${it.label}': 조례 비율은 0.6~법정비율 범위로 보정됨`);
       }
-      amount = perSqm * RULES.penaltyBaseShareOfStdValue.value * it.areaSqm * rate;
+      amount = (it.perSqm ?? perSqm) * RULES.penaltyBaseShareOfStdValue.value * it.areaSqm * rate;
       lines.push({
         label: it.label,
         amount,
-        formula: `${won(perSqm)} × 50% × ${it.areaSqm}㎡ × ${(rate * 100).toFixed(0)}%`,
+        formula: `${won(it.perSqm ?? perSqm)} × 50% × ${it.areaSqm}㎡ × ${(rate * 100).toFixed(0)}%`,
         basis: `${RULES.penaltyBaseShareOfStdValue.source}; ${RULES.penaltyRates.source}`,
       });
     }
@@ -292,8 +344,13 @@ export function acquisitionTax(perSqm: number, items: ViolationItem[], i: TaxInp
       warnings.push("면적 증가 없는 용도변경·대수선 — 가액 증가 시 간주취득 과세 여부 세무 확인");
     return { base: 0, acquisition: 0, edu: 0, rural: 0, total: 0, lines: [] as Line[], warnings };
   }
-  const base = i.actualCost != null && i.actualCost > 0 ? i.actualCost : floorTo(perSqm * area, 1);
-  const baseNote = i.actualCost ? "사실상 취득가격" : `시가표준액 ${won(perSqm)} × ${area.toFixed(2)}㎡`;
+  const floorItems = items.filter((x) => x.createsFloorArea);
+  const perItem = floorItems.some((x) => x.perSqm != null && x.perSqm !== perSqm);
+  const stdBase = floorItems.reduce((s, x) => s + (x.perSqm ?? perSqm) * x.areaSqm, 0);
+  const base = i.actualCost != null && i.actualCost > 0 ? i.actualCost : floorTo(stdBase, 1);
+  const baseNote = i.actualCost ? "사실상 취득가격"
+    : perItem ? floorItems.map((x) => `${won(x.perSqm ?? perSqm)} × ${x.areaSqm}㎡`).join(" + ")
+    : `시가표준액 ${won(perSqm)} × ${area.toFixed(2)}㎡`;
   if (!i.actualCost) warnings.push("과세표준을 시가표준액으로 가정 — 개인 원시취득은 사실상 취득가격 확인 시 그 금액 적용");
   warnings.push("무허가 증축의 취득일(사실상 사용일)이 과거이면 신고불성실·납부지연 가산세가 붙을 수 있음 — 세무 확인");
 
@@ -366,9 +423,23 @@ export interface CaseEstimateInput {
 
 export function estimateCase(i: CaseEstimateInput) {
   const sv = stdValuePerSqm(i.stdValue, i.asOfDate);
-  const penalty = penaltyPerRound(sv.perSqm, i.items, i.penalty);
+  // 지수표 계산: 위반 항목마다 자기 구조·지은 해로 ㎡당 시가표준액 (증축연도를 신축연도로 — 훈령 제20조 제3항)
+  let items = i.items;
+  const itemStd: { id: string; label: string; perSqm: number; line: Line }[] = [];
+  if (i.stdValue.mode === "computed") {
+    const v = i.stdValue;
+    items = i.items.map((it) => {
+      if (!it.structure && it.builtYear == null) return { ...it, perSqm: sv.perSqm };
+      const one = stdValuePerSqm({ ...v, structure: it.structure ?? v.structure, builtYear: it.builtYear ?? v.builtYear }, i.asOfDate);
+      const line = { ...one.line, label: `1㎡당 시가표준액 — ${it.label}` };
+      itemStd.push({ id: it.id, label: it.label, perSqm: one.perSqm, line });
+      sv.warnings.push(...one.warnings.filter((w) => !sv.warnings.includes(w)).map((w) => w.replace("건물:", `${it.label}:`)));
+      return { ...it, perSqm: one.perSqm };
+    });
+  }
+  const penalty = penaltyPerRound(sv.perSqm, items, i.penalty);
   const fine = specialActFine(penalty, i.fine);
-  const tax = acquisitionTax(sv.perSqm, i.items, i.tax);
+  const tax = acquisitionTax(sv.perSqm, items, i.tax);
   const parking = parkingObligation(i.parking);
   const unpaid = Math.max(0, i.unpaidPenalties ?? 0);
 
@@ -385,7 +456,7 @@ export function estimateCase(i: CaseEstimateInput) {
     rulesVersion: RULES_VERSION,
     isEstimate: true as const,
     asOfDate: i.asOfDate ?? null,
-    stdValue: { perSqm: sv.perSqm, estimated: sv.estimated, valueYear: sv.valueYear, line: sv.line },
+    stdValue: { perSqm: sv.perSqm, estimated: sv.estimated, valueYear: sv.valueYear, line: sv.line, items: itemStd },
     penaltyPerRound: penalty,
     fine,
     tax,
