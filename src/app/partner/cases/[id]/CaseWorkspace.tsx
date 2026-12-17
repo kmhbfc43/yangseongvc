@@ -5,6 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { nextStages, STAGE_LABEL, type Stage } from "@/domain/workflow";
 import type { Me } from "@/server/me";
 import { api, fmtDateTime, won } from "../../../_components/api";
+import { CaseDocuments, type RegistryForms } from "../../../_components/CaseDocuments";
+import type { EligibilityResult } from "@/domain/eligibility";
+import type { CaseEstimate } from "@/domain/fees";
 import SelfCheck from "../../../_components/SelfCheck";
 import { formFromInputs, parseForm, type FormState } from "../../../_components/selfCheckForm";
 import { StagePill } from "../../../_components/StageBar";
@@ -228,6 +231,16 @@ export default function CaseWorkspace({ id }: { id: string }) {
           officeName: me.offices.find((o) => o.id === c.office_id)?.name,
           next: nextMain ? { label: `${STAGE_LABEL[nextMain]} 단계로 넘기기`, run: () => changeStage(nextMain) } : undefined,
         }} />
+      )}
+
+      {role && (
+        <CaseDocuments
+          form={init.form} eligibility={(c.eligibility?.result as EligibilityResult | undefined) ?? null} estimate={(c.estimate as CaseEstimate | null) ?? null}
+          meta={{ caseNo: c.case_no, address: c.address, officeName: me.offices.find((o) => o.id === c.office_id)?.name }}
+          owner={d.contact ? { name: d.contact.owner_name, phone: d.contact.owner_phone, address: d.contact.owner_address } : null}
+          files={d.files} filedAt={c.filed_at}
+          loadRegistry={async () => (await api<{ prefill: { forms: RegistryForms } }>(`/api/cases/${c.id}/registry`, { body: {} })).prefill.forms}
+        />
       )}
 
       <CaseFiles caseId={c.id} files={d.files} myUserId={me.user.id} locked={c.locked} onChanged={load} />

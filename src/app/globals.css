@@ -574,3 +574,6 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
   .survey-sheet h3 { break-after: avoid; }
   .survey-sheet .sheet-t, .survey-sheet dl.kv { break-inside: avoid; }
 }
+.docs-t td { vertical-align: middle; }
+.sheet-box { text-align: center; font-size: 18px; color: var(--muted); }
+.sheet-blank { color: var(--faint); border-bottom: 1px dashed var(--line); padding: 0 24px 0 0; font-size: 13px; }

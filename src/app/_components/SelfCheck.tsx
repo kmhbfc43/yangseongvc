@@ -6,7 +6,9 @@ import type { CaseEstimate, Line } from "@/domain/fees";
 import ApplyForm from "./ApplyForm";
 import ParcelMap from "./ParcelMap";
 import { emptyStd, newViolation, SURVEY_STEPS, type FormState, type Kind, type StdForm, type Unit, type Violation, type YNU, type ZoneRow } from "./selfCheckForm";
-import { ItemStd, itemHasOwn, itemStdPayload, liveBreakdown, StdEditor, stdPayload } from "./StdValueEditor";
+import { KIND_LABEL, TYPE_LABEL, VERDICT_TEXT, ZONE_HAS_EXCEPTION, ZONE_LABEL } from "./labels";
+import { ItemStd, itemStdPayload, StdEditor, stdPayload } from "./StdValueEditor";
+import { printOnlySheet, SurveySheet } from "./CaseDocuments";
 import { structureFromRegister } from "@/domain/stdValueTables";
 import { isDemoClient } from "@/demo/flag";
 
@@ -16,29 +18,6 @@ type Candidate = { roadAddr: string; jibunAddr: string; zipNo: string | null; bu
 type Parcel = Record<string, string | null> & { pnu: string };
 type Row = { candidate: Candidate; parcel: Parcel };
 type Lookup = { prefill: Prefill; sources: Record<string, SourceStatus> };
-const TYPE_LABEL: Record<BuildingType, string> = {
-  multi_unit: "다세대주택",
-  multi_household: "다가구주택",
-  detached: "단독주택",
-};
-const KIND_LABEL: Record<Kind, string> = {
-  unpermitted: "무허가 증축·신축 (100%)",
-  bcr_excess: "건폐율 초과 (80%)",
-  far_excess: "용적률 초과 (90%)",
-  unreported: "무신고 증축·대수선 (70%)",
-  other: "기타 위반 (용도변경 등)",
-};
-const ZONE_LABEL: Record<ExclusionZone, string> = {
-  planning_facility_site: "도시·군계획시설 부지",
-  greenbelt: "개발제한구역",
-  military_protection: "군사기지·군사시설 보호구역",
-  road_side_zone: "접도구역",
-  urban_development_zone: "도시개발구역",
-  redevelopment_zone: "정비구역",
-  protected_forest: "보전산지",
-  disaster_or_env_zone: "상습재해구역 등",
-};
-const ZONE_HAS_EXCEPTION: ExclusionZone[] = ["greenbelt", "military_protection", "urban_development_zone", "redevelopment_zone"];
 const SOURCE_LABEL: Record<string, string> = {
   "hub.title": "건축물대장 표제부",
   "hub.recap": "총괄표제부",
@@ -49,11 +28,6 @@ const SOURCE_LABEL: Record<string, string> = {
   "vworld.landPrice": "개별공시지가",
   "vworld.landChar": "토지특성",
 };
-const VERDICT_TEXT = {
-  eligible: { big: "신고 대상으로 보입니다", sub: "입력하신 내용 기준입니다. 건축사 현장조사로 확정됩니다." },
-  ineligible: { big: "신고 대상이 아닌 것으로 보입니다", sub: "아래 사유를 확인하세요. 사실관계가 다르면 건축사와 상담하세요." },
-  needs_review: { big: "건축사 확인이 필요합니다", sub: "자동으로 판단할 수 없는 항목이 있습니다. 아래 내용을 확인하세요." },
-} as const;
 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const n = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
@@ -392,115 +366,17 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
     goSub(sub + 1);
   }
   const unconfirmed = SURVEY_STEPS.slice(0, 4).filter((x) => !confirmed[x.key]);
-  function printSheet() {
-    document.body.classList.add("print-sheet");
-    const off = () => { document.body.classList.remove("print-sheet"); window.removeEventListener("afterprint", off); };
-    window.addEventListener("afterprint", off);
-    window.print();
-  }
 
   /** 현장조사 결과서 미리보기 (인쇄용) */
   function surveySheet() {
-    const est = preview?.estimate ?? null;
-    const el = preview?.eligibility ?? null;
-    const today = new Date().toLocaleDateString("ko-KR");
-    const computed = stdMode !== "official" && stdMode !== "estimated";
-    const bb = computed ? liveBreakdown(std, "housing", asOfDate) : null;
     return (
       <>
-        <section className="card survey-sheet">
-          <div className="sheet-head">
-            <h2>특정건축물 현장조사 결과서 <small>(예비 산정)</small></h2>
-            <p>{survey?.caseNo ? `${survey.caseNo} · ` : ""}{survey?.address}<br />작성일 {today}{survey?.officeName ? ` · ${survey.officeName}` : ""}</p>
-          </div>
-
-          <h3>1. 건축물</h3>
-          <dl className="kv">
-            <dt>유형</dt><dd>{buildingType ? TYPE_LABEL[buildingType] : "-"}{nfHousing ? " · 근린생활시설을 주택으로 사용" : ""}</dd>
-            <dt>대장상 연면적</dt><dd>{fmtArea(n(legalTotal) || 0)} (주거 {fmtArea(n(legalResi) || 0)})</dd>
-            <dt>위반 포함 연면적</dt><dd>{fmtArea(Math.round(totalAfter * 100) / 100)}</dd>
-            <dt>2023.12.31 이전 완공</dt><dd>{completed === "yes" ? "예" : completed === "no" ? "아니오" : "확인 필요"}</dd>
-          </dl>
-
-          <h3>2. 위반 부분과 시가표준액</h3>
-          <table className="t sheet-t">
-            <thead><tr><th>내용</th><th>종류</th><th className="num">면적</th><th>구조 · 연도</th><th className="num">㎡당</th><th className="num">시가표준액</th></tr></thead>
-            <tbody>
-              {violationAreas.filter((v) => v.a > 0).map((v, i) => {
-                const b = computed ? liveBreakdown(std, "housing", asOfDate, v) : null;
-                const per = b ? b.perSqm : est?.stdValue.perSqm ?? 0;
-                const st = b?.factors.find((x) => x.key === "structure");
-                const rr = b?.factors.find((x) => x.key === "residual");
-                return (
-                  <tr key={v.id}>
-                    <td>{v.label.trim() || `위반 ${i + 1}`}</td>
-                    <td>{KIND_LABEL[v.kind].replace(/ \(.*\)$/, "")}</td>
-                    <td className="num">{v.a.toLocaleString("ko-KR")}㎡</td>
-                    <td>{st && rr ? <>{st.text} {st.index}{st.overridden ? "*" : ""}<br /><span className="small muted">{rr.text.split(" (")[0]} · 잔가율 {rr.index}{rr.overridden ? "*" : ""}</span></> : "-"}{itemHasOwn(v) ? <span className="pill">항목별</span> : null}</td>
-                    <td className="num">{won(per)}</td>
-                    <td className="num">{won(per * v.a)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          {bb && (
-            <>
-              <h3>3. 시가표준액 산정 (건물 기준)</h3>
-              <table className="t sheet-t">
-                <thead><tr><th>항목</th><th>내용</th><th className="num">지수</th></tr></thead>
-                <tbody>
-                  {bb.factors.map((f) => (
-                    <tr key={f.key}>
-                      <td>{f.name}</td><td>{f.text}{f.overridden ? ` (표 ${f.table} → 직접 수정)` : ""}</td>
-                      <td className="num">{f.key === "base" ? `${f.index.toLocaleString("ko-KR")}원` : f.index}</td>
-                    </tr>
-                  ))}
-                  <tr><td colSpan={2}><strong>1㎡당 시가표준액</strong> <span className="small muted">(곱한 값, 천원 미만 절사)</span></td><td className="num"><strong>{won(bb.perSqm)}</strong></td></tr>
-                </tbody>
-              </table>
-            </>
-          )}
-          {stdMode === "official" && <p>1㎡당 시가표준액 {won(n(official) || 0)} (확인한 값{officialYear ? `, ${officialYear}년` : ""})</p>}
-
-          <h3>{bb ? "4" : "3"}. 대지·이행강제금</h3>
-          <dl className="kv">
-            <dt>적용 제외 구역</dt><dd>{zones.length ? zones.map((z) => `${ZONE_LABEL[z.zone]}${z.exceptionApplies ? "(예외 해당)" : ""}`).join(", ") : "없음"}</dd>
-            <dt>도로 폭</dt><dd>{road ? `${road}m` : "-"}</dd>
-            <dt>이행강제금</dt><dd>{priorCount || 0}회 · 합계 {won(n(priorPaid) || 0)}{unpaid === "yes" ? ` · 체납 ${won(n(unpaidAmount) || 0)}` : ""}</dd>
-          </dl>
-
-          <h3>{bb ? "5" : "4"}. 판정과 예상 부담금</h3>
-          {busy && !preview && <p className="small muted">계산 중…</p>}
-          {el && <p><strong>{VERDICT_TEXT[el.verdict].big}</strong>{el.findings.filter((f) => f.verdict !== "eligible").map((f) => <span key={f.code} className="small" style={{ display: "block" }}>· {f.message}</span>)}</p>}
-          {est && (
-            <table className="t sheet-t">
-              <tbody>
-                <tr><td>이행강제금 1회분</td><td className="num">{won(est.penaltyPerRound.total)}</td></tr>
-                <tr><td>과태료 (1회분 × 5{est.fine.breakdown.priorPaidDeducted > 0 ? ` − 기납부 ${won(est.fine.breakdown.priorPaidDeducted)}` : ""})</td><td className="num">{won(est.fine.total)}</td></tr>
-                <tr><td>취득세·지방교육세·농특세</td><td className="num">{won(est.tax.total)}</td></tr>
-                <tr><td>부설주차장</td><td className="num">{est.parking.obligated ? won(est.parking.cost) : "해당 없음"}</td></tr>
-                <tr><td><strong>합계</strong></td><td className="num"><strong>{won(est.total)}</strong></td></tr>
-              </tbody>
-            </table>
-          )}
-
-          <h3>{bb ? "6" : "5"}. 건축사 확인</h3>
-          <table className="t sheet-t">
-            <tbody>
-              {SURVEY_STEPS.slice(0, 4).map((x) => (
-                <tr key={x.key}><td>{x.title}</td><td>{confirmed[x.key] ? `확인 ${fmtTime(confirmed[x.key]!)}` : <span className="pill warn">확인 안 함</span>}</td></tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="sheet-sign">건축사 ____________________ (서명 또는 인)</p>
-          <p className="small muted">예상 금액은 입력값으로 계산한 예비 산정이며, 최종 금액은 시·군·구청 부과로 정해집니다.</p>
-        </section>
+        <SurveySheet form={snapshot()} eligibility={preview?.eligibility ?? null} estimate={preview?.estimate ?? null} loading={busy && !preview}
+          meta={{ caseNo: survey?.caseNo, address: survey?.address ?? "", officeName: survey?.officeName }} />
 
         <div className="actions no-print sv-confirm">
           <button className="btn ghost" onClick={() => goSub(3)}>이전</button>
-          <button className="btn ghost" onClick={printSheet} disabled={!preview}>인쇄 / PDF 저장</button>
+          <button className="btn ghost" onClick={printOnlySheet} disabled={!preview}>인쇄 / PDF 저장</button>
           <button className="btn" disabled={busy || unconfirmed.length > 0 || !preview} onClick={() => calculate("save")}>{busy ? "저장 중…" : savedOk ? "다시 저장" : "확인하고 저장"}</button>
         </div>
         {unconfirmed.length > 0 && <div className="note warn no-print">확인하지 않은 단계: {unconfirmed.map((x) => x.title).join(", ")} — 위 단계 표시를 눌러 확인해 주세요.</div>}
