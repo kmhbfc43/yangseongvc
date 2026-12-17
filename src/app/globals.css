@@ -577,3 +577,9 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .docs-t td { vertical-align: middle; }
 .sheet-box { text-align: center; font-size: 18px; color: var(--muted); }
 .sheet-blank { color: var(--faint); border-bottom: 1px dashed var(--line); padding: 0 24px 0 0; font-size: 13px; }
+
+/* 건축주에게 알리기 */
+.notify { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfd; }
+.notify.hl { border: 2px solid var(--stamp-ink, #b7791f); background: #fffaf0; }
+.notify-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
+.notify-text { white-space: pre-wrap; word-break: keep-all; font-family: inherit; font-size: 13.5px; line-height: 1.55; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; color: var(--text); }

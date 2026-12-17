@@ -77,7 +77,20 @@ export function JourneyMap({ stage, highlight, compact = false }: { stage?: stri
   );
 }
 
-/** 가로 아이콘 줄 + 현재 칸 이름 */
+/** 소유자에게 보여 주는 단계별 안내 (내 접수 · 건축주 알림 문구) */
+export const OWNER_NEXT: Record<string, string> = {
+  submitted: "건축사사무소 배정을 기다리고 있습니다. 배정되면 전화로 연락드립니다.",
+  claimed: "건축사가 배정되었습니다. 용역계약 내용을 확인해 주세요.",
+  contracted: "계약이 체결되었습니다. 건축사가 현장조사 일정을 잡습니다.",
+  surveying: "현장조사와 도면 작성이 진행 중입니다.",
+  filed: "시·군·구청에 신고가 접수되었습니다.",
+  under_review: "건축위원회 심의 중입니다 (약 30일).",
+  fine_issued: "과태료가 부과되었습니다. 고지서에 따라 납부해 주세요.",
+  approved: "사용승인이 완료되었습니다.",
+  rejected: "신고가 반려되었습니다. 담당 건축사에게 사유를 확인하세요.",
+  withdrawn: "철회한 신청입니다.",
+};
+
 /** 소유자 화면 배지: 진행 표시줄과 같은 말로 (예: 「계약 서명 단계」) */
 export function journeyStageLabel(stage: string): string {
   const { current, stopped } = journeyIndex(stage);
@@ -86,6 +99,7 @@ export function journeyStageLabel(stage: string): string {
   return `${JOURNEY[current]!.title} 단계`;
 }
 
+/** 가로 아이콘 줄 + 현재 칸 이름 */
 export function JourneyStrip({ stage }: { stage: string }) {
   const { current, stopped } = journeyIndex(stage);
   const label = current >= JOURNEY.length ? "모두 끝났습니다" : `${current + 1}/${JOURNEY.length} ${JOURNEY[current]!.title}${stopped ? (stopped === "rejected" ? " · 반려" : " · 철회") : ""}`;

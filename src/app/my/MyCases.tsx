@@ -5,22 +5,10 @@ import { useEffect, useState } from "react";
 import type { CitizenCase } from "@/server/cases";
 import { api, fmtDateTime, won } from "../_components/api";
 import { StagePill } from "../_components/StageBar";
-import { JourneyStrip, NextSteps, journeyStageLabel } from "../_components/Journey";
+import { JourneyStrip, NextSteps, journeyStageLabel, OWNER_NEXT as NEXT_STEP } from "../_components/Journey";
 
 type Data = { signedIn: boolean; cookieCases: CitizenCase[]; accountCases: CitizenCase[]; canLinkCookieCases: boolean };
 
-const NEXT_STEP: Record<string, string> = {
-  submitted: "건축사사무소 배정을 기다리고 있습니다. 배정되면 전화로 연락드립니다.",
-  claimed: "건축사가 배정되었습니다. 용역계약 내용을 확인해 주세요.",
-  contracted: "계약이 체결되었습니다. 건축사가 현장조사 일정을 잡습니다.",
-  surveying: "현장조사와 도면 작성이 진행 중입니다.",
-  filed: "시·군·구청에 신고가 접수되었습니다.",
-  under_review: "건축위원회 심의 중입니다 (약 30일).",
-  fine_issued: "과태료가 부과되었습니다. 고지서에 따라 납부해 주세요.",
-  approved: "사용승인이 완료되었습니다.",
-  rejected: "신고가 반려되었습니다. 담당 건축사에게 사유를 확인하세요.",
-  withdrawn: "철회한 신청입니다.",
-};
 
 function CaseCard({ c, onChanged }: { c: CitizenCase; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);

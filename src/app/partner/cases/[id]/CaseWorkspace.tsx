@@ -12,6 +12,7 @@ import SelfCheck from "../../../_components/SelfCheck";
 import { formFromInputs, parseForm, type FormState } from "../../../_components/selfCheckForm";
 import { StagePill } from "../../../_components/StageBar";
 import CaseFiles, { type CaseFile } from "./CaseFiles";
+import NotifyOwner from "./NotifyOwner";
 import ParcelMap from "../../../_components/ParcelMap";
 import { ARCHITECT_NEXT, JourneyStrip, NextSteps } from "../../../_components/Journey";
 
@@ -121,6 +122,7 @@ export default function CaseWorkspace({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showSurvey, setShowSurvey] = useState(false);
+  const [justChanged, setJustChanged] = useState(false);
   const [surveyKey, setSurveyKey] = useState(0);
 
   const load = useCallback(async () => {
@@ -162,7 +164,7 @@ export default function CaseWorkspace({ id }: { id: string }) {
       filedAt = v.trim();
     } else if (!window.confirm(`${STAGE_LABEL[c.stage]} → ${josa(STAGE_LABEL[to], "으로/로")} 바꿉니다. 소유자 화면에도 바로 표시됩니다.`)) return;
     setBusy(true); setError("");
-    try { await api(`/api/cases/${id}/stage`, { body: { to, ...(filedAt ? { filedAt } : {}) } }); await load(); }
+    try { await api(`/api/cases/${id}/stage`, { body: { to, ...(filedAt ? { filedAt } : {}) } }); await load(); setJustChanged(true); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
 
@@ -205,6 +207,10 @@ export default function CaseWorkspace({ id }: { id: string }) {
           </div>
         )}
         {c.stage === "claimed" && <p className="small muted" style={{ marginBottom: 0 }}>「용역계약 체결」은 아래에서 계약을 제안하고 소유자가 서명하면 자동으로 넘어갑니다.</p>}
+        {role && d.contact && !["submitted", "withdrawn"].includes(c.stage) && (
+          <NotifyOwner key={c.stage} phone={d.contact.owner_phone} ownerName={d.contact.owner_name} caseNo={c.case_no} stage={c.stage}
+            officeName={me.offices.find((o) => o.id === c.office_id)?.name} filedAt={c.filed_at} highlight={justChanged} />
+        )}
       </section>
 
       {(c.stage === "claimed" || d.contract) && <ContractBox d={d} canEdit={isMine && c.stage === "claimed" && !c.locked} onDone={load} />}
