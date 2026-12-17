@@ -9,6 +9,7 @@ import ParcelMap from "../_components/ParcelMap";
 import { Picto, type PictoName } from "../_components/Pictos";
 import { PrintHead, ResultShare, shareLink, shareText } from "../_components/ResultShare";
 import { cleanAddressQuery } from "@/addressQuery";
+import { EASY_HANDOFF_KEY, easyToDiagnosis, type EasyHandoff } from "@/domain/easyToDiagnosis";
 import type { FormState, Kind, LandRight } from "../_components/selfCheckForm";
 
 /* ───────────────── 상태 ───────────────── */
@@ -202,12 +203,25 @@ export default function Diagnosis() {
   const [searching, setSearching] = useState(false);
   const [err, setErr] = useState("");
   const [loadingReg, setLoadingReg] = useState(false);
+  const [fromEasy, setFromEasy] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   const set = (p: Partial<W>) => setW((x) => ({ ...x, ...p }));
 
   useEffect(() => {
-    try { const raw = sessionStorage.getItem(STORE); if (raw) { const v = JSON.parse(raw); setW({ ...EMPTY, ...v.w }); setAt(v.at ?? 0); setDone(!!v.done); } } catch { /* 처음부터 */ }
+    // 1분 자가진단 결과에서 넘어온 경우: 그 답으로 새로 시작 (이전 정밀진단 기록보다 우선)
+    let handoff: EasyHandoff | null = null;
+    try { const raw = sessionStorage.getItem(EASY_HANDOFF_KEY); if (raw) { sessionStorage.removeItem(EASY_HANDOFF_KEY); handoff = JSON.parse(raw); } } catch { /* 무시 */ }
+    if (handoff?.a) {
+      const seed = easyToDiagnosis(handoff);
+      setW({ ...EMPTY, building: seed.building, completed: seed.completed, priorCount: seed.priorCount,
+        items: seed.items.map(({ type, area }) => ({ ...newItem(type), ...(area != null ? { area } : {}) })) });
+      setAt(0); setDone(false); setFromEasy(true);
+      if (seed.place) void lookupPlace(seed.place.parcel, seed.place.roadAddr, seed.place.jibunAddr);
+    } else {
+      try { const raw = sessionStorage.getItem(STORE); if (raw) { const v = JSON.parse(raw); setW({ ...EMPTY, ...v.w }); setAt(v.at ?? 0); setDone(!!v.done); } } catch { /* 처음부터 */ }
+    }
     setRestored(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { if (restored) try { sessionStorage.setItem(STORE, JSON.stringify({ w, at, done })); } catch { /* 무시 */ } }, [restored, w, at, done]);
 
@@ -221,10 +235,14 @@ export default function Diagnosis() {
     setSearching(true); setFound(null);
     try { setFound(await api<Found[]>(`/api/address?q=${encodeURIComponent(q.trim())}`)); } catch (x) { setErr((x as Error).message); } finally { setSearching(false); }
   }
-  async function pick(f: Found) {
-    set({ parcel: f.parcel, roadAddr: f.candidate.roadAddr, jibunAddr: f.candidate.jibunAddr }); setFound(null); setLoadingReg(true);
+  function pick(f: Found) {
+    setFound(null);
+    return lookupPlace(f.parcel, f.candidate.roadAddr, f.candidate.jibunAddr);
+  }
+  async function lookupPlace(parcel: Record<string, string | null>, roadAddr: string, jibunAddr: string) {
+    set({ parcel, roadAddr, jibunAddr }); setLoadingReg(true);
     try {
-      const res = await api<LookupRes>("/api/lookup", { body: { parcel: f.parcel } });
+      const res = await api<LookupRes>("/api/lookup", { body: { parcel } });
       const field = (k: string) => res.prefill.fields.find((x) => x.key === k)?.value;
       const t = field("buildingType"); const main = res.prefill.forms.mainPurpose;
       const building: Building | null = t === "multi_unit" ? "villa" : t === "detached" ? "detached" : t === "multi_household" ? "multi_household" : main && /근린생활/.test(main) ? "ngs_building" : null;
@@ -332,7 +350,7 @@ export default function Diagnosis() {
 
         <div className="nav">
           <button className="btn line" onClick={() => go(STEPS.indexOf("items"))}>위반 항목 고치기</button>
-          <button className="btn line" onClick={() => { setW(EMPTY); setQ(""); go(0); }}>처음부터 다시</button>
+          <button className="btn line" onClick={() => { setW(EMPTY); setQ(""); setFromEasy(false); go(0); }}>처음부터 다시</button>
         </div>
       </div>
     );
@@ -344,6 +362,7 @@ export default function Diagnosis() {
     <div className="quiz" ref={top}>
       <div className="bar" aria-hidden><span style={{ width: `${pct}%` }} /></div>
       <div className="count"><span>{at + 1} / {STEPS.length}</span><span>정밀진단</span></div>
+      {fromEasy && <div className="note info">1분 자가진단 답을 불러왔습니다. 단계마다 확인하고, 위반 넓이는 대략 넣어 둔 값이니 정확한 값으로 고쳐 주세요.</div>}
 
       {step === "address" && (<>
         <h1>건물 주소를 찾아 주세요</h1>

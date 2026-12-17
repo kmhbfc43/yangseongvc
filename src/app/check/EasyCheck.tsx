@@ -10,6 +10,7 @@ import ParcelMap from "../_components/ParcelMap";
 import { api } from "../_components/api";
 import { cleanAddressQuery } from "@/addressQuery";
 import { structureFromRegister, type StructureKey } from "@/domain/stdValueTables";
+import { EASY_HANDOFF_KEY, type EasyHandoff } from "@/domain/easyToDiagnosis";
 import { Picto } from "../_components/Pictos";
 import { PrintHead, ResultShare, shareLink, shareText } from "../_components/ResultShare";
 
@@ -376,7 +377,12 @@ export default function EasyCheck() {
 
         <div className="nav">
           <button className="btn line" onClick={restart}>처음부터 다시</button>
-          <Link className="btn line" href="/diagnosis">정밀진단으로 자세히</Link>
+          <Link className="btn line" href="/diagnosis" onClick={() => {
+            try {
+              const place = reg ? { parcel: reg.parcel, roadAddr: reg.roadAddr, jibunAddr: reg.jibunAddr } : null;
+              sessionStorage.setItem(EASY_HANDOFF_KEY, JSON.stringify({ a, place } satisfies EasyHandoff));
+            } catch { /* 저장 못 하면 빈 정밀진단으로 */ }
+          }}>정밀진단으로 자세히</Link>
         </div>
         <p className="why">이 결과는 입력하신 답을 바탕으로 한 참고용입니다. 최종 판단과 금액은 건축사의 현장조사와 관할 시·군·구청 심의로 정해집니다.</p>
       </div>
