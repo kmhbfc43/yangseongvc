@@ -10,7 +10,9 @@ type Layer = "base" | "sat";
  * 주소로 고른 필지를 VWorld 지도(일반·위성)에 표시하고 경계를 그립니다.
  * 타일과 경계는 우리 서버(/api/map-tile, /api/parcel)를 거쳐 받아 와 인증키가 브라우저에 노출되지 않습니다.
  */
-export default function ParcelMap({ pnu, address, height = 240, initialLayer = "sat" }: { pnu: string; address?: string; height?: number; initialLayer?: Layer }) {
+export default function ParcelMap({ pnu, address, height = 240, initialLayer = "sat", cad = false }: { pnu: string; address?: string; height?: number; initialLayer?: Layer; cad?: boolean }) {
+  const [radius, setRadius] = useState(30);
+  const [crs, setCrs] = useState("auto");
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<LMap | null>(null);
   const tiles = useRef<{ base?: TileLayer; sat?: TileLayer }>({});
@@ -76,6 +78,33 @@ export default function ParcelMap({ pnu, address, height = 240, initialLayer = "
           {address && <a href={`https://map.naver.com/p/search/${q}`} target="_blank" rel="noopener noreferrer">네이버 지도</a>}
         </span>
       </div>
+      {cad && state === "ok" && (
+        <details className="cad">
+          <summary>지적도 CAD 파일 받기 (DXF)</summary>
+          <div className="cad-body">
+            <div className="cad-row"><span>범위</span>
+              {[[0, "이 필지만"], [30, "주변 30m"], [60, "주변 60m"], [100, "주변 100m"]].map(([r, l]) => (
+                <button key={r} type="button" className={`chip ${radius === r ? "on" : ""}`} onClick={() => setRadius(r as number)}>{l}</button>
+              ))}
+            </div>
+            <div className="cad-row"><span>좌표계</span>
+              <select value={crs} onChange={(e) => setCrs(e.target.value)}>
+                <option value="auto">자동 (경도로 원점 선택 — 서울·경기는 중부원점)</option>
+                <option value="5186">GRS80 중부원점 EPSG:5186</option>
+                <option value="5185">GRS80 서부원점 EPSG:5185</option>
+                <option value="5187">GRS80 동부원점 EPSG:5187</option>
+                <option value="5188">GRS80 동해원점 EPSG:5188</option>
+                <option value="5179">UTM-K EPSG:5179</option>
+              </select>
+            </div>
+            <div className="cad-row">
+              <a className="btn small" href={`/api/cad/${pnu}?format=dxf&radius=${radius}&crs=${crs}`} download>DXF 받기</a>
+              <a className="btn small line" href={`/api/cad/${pnu}?format=geojson&radius=${radius}`} download>GeoJSON (QGIS)</a>
+            </div>
+            <p className="small muted">미터 단위 평면좌표 DXF입니다. AutoCAD·ZWCAD·BricsCAD에서 열고 「다른 이름으로 저장」하면 DWG가 됩니다. 연속지적도는 측량성과가 아닌 참조용이라 경계에 수 m 오차가 있을 수 있습니다 — 경계는 지적측량으로 확인하세요.</p>
+          </div>
+        </details>
+      )}
     </div>
   );
 }

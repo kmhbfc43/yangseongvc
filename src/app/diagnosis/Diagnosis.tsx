@@ -344,7 +344,7 @@ export default function Diagnosis() {
         ))}
         {w.roadAddr && !found && (<>
           <p className="help">선택한 주소: <strong>{w.roadAddr}</strong>{loadingReg ? " · 건축물대장 불러오는 중…" : w.mainPurpose ? ` · 대장 용도 「${w.mainPurpose}」` : ""}</p>
-          {w.parcel?.pnu && <ParcelMap key={w.parcel.pnu} pnu={w.parcel.pnu} address={w.roadAddr} height={240} />}
+          {w.parcel?.pnu && <ParcelMap key={w.parcel.pnu} pnu={w.parcel.pnu} address={w.roadAddr} height={240} cad />}
         </>)}
       </>)}
 

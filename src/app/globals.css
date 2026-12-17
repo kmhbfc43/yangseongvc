@@ -391,3 +391,10 @@ details.consent .facts { margin-top: 6px; font-size: 13px; }
 .addr-search input { flex: 1; font-size: 18px; padding: 12px; }
 .line-group h3 { display: flex; justify-content: space-between; font-size: 16px; margin: 14px 0 6px; }
 details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
+
+.pmap details.cad { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.pmap details.cad summary { cursor: pointer; padding: 10px 12px; font-weight: 600; color: var(--ink); }
+.cad-body { padding: 0 12px 12px; }
+.cad-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.cad-row > span { min-width: 52px; color: var(--muted); font-size: 14px; }
+.cad-row select { max-width: 100%; }

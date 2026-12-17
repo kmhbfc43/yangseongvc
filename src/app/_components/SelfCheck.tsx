@@ -371,7 +371,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
         <section className="card">
           <h2>건축물 정보</h2>
           <p className="sub">{picked?.candidate.roadAddr} · 지번 {picked?.candidate.jibunAddr}</p>
-          {picked?.parcel.pnu && <ParcelMap key={picked.parcel.pnu} pnu={picked.parcel.pnu} address={picked.candidate.roadAddr} height={260} />}
+          {picked?.parcel.pnu && <ParcelMap key={picked.parcel.pnu} pnu={picked.parcel.pnu} address={picked.candidate.roadAddr} height={260} cad />}
           {busy && <p>건축물대장·토지 정보를 불러오는 중입니다… (5~10초)</p>}
           {lookup && forms && (
             <>

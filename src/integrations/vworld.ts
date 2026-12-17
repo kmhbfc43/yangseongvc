@@ -141,3 +141,30 @@ export function parcelShapeFromGeoJson(f?: { geometry?: { type?: string; coordin
   const props = f?.properties ?? {};
   return { rings, center: [lat, lng], jibun: typeof props.jibun === "string" ? props.jibun : typeof props.addr === "string" ? props.addr : null };
 }
+
+/**
+ * 사각형 범위 안의 연속지적도 필지들 (WGS84). 지적도 CAD 내려받기용.
+ * bbox = [최소 경도, 최소 위도, 최대 경도, 최대 위도]. 최대 1,000필지.
+ */
+export async function fetchParcelsInBox(bbox: [number, number, number, number], key?: string, domain?: string, opts: HttpOptions = {}): Promise<{ pnu: string; jibun: string | null; rings: [number, number][][] }[]> {
+  if (!key) throw new SourceError("not_configured", SOURCE, "VWORLD_API_KEY missing");
+  const url = `https://api.vworld.kr/req/data?${qs({
+    service: "data", request: "GetFeature", data: "LP_PA_CBND_BUBUN", key, domain,
+    geomFilter: `BOX(${bbox.map((v) => v.toFixed(7)).join(",")})`, geometry: "true", attribute: "true", crs: "EPSG:4326", format: "json", size: 1000,
+  })}`;
+  const data = parseJson(`${SOURCE}.cadastral`, await getText(`${SOURCE}.cadastral`, url, opts)) as {
+    response?: { status?: string; error?: { code?: string; text?: string };
+      result?: { featureCollection?: { features?: { geometry?: { type?: string; coordinates?: unknown }; properties?: Record<string, unknown> }[] } } };
+  };
+  const r = data.response;
+  if (!r || r.status === "NOT_FOUND") return [];
+  if (r.status !== "OK") {
+    const msg = `${r.error?.code ?? r.status} ${r.error?.text ?? ""}`;
+    throw new SourceError(/KEY|AUTH/i.test(msg) ? "auth" : "http", `${SOURCE}.cadastral`, msg);
+  }
+  return (r.result?.featureCollection?.features ?? []).flatMap((f) => {
+    const shape = parcelShapeFromGeoJson(f);
+    const pnu = typeof f.properties?.pnu === "string" ? f.properties.pnu : null;
+    return shape && pnu ? [{ pnu, jibun: shape.jibun, rings: shape.rings }] : [];
+  });
+}
