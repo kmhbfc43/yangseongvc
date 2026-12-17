@@ -136,6 +136,9 @@ footer.site { color: var(--faint); font-size: 12px; margin-top: 28px; }
 nav.top { background: #fff; border-bottom: 1px solid var(--line); }
 nav.top .inner { max-width: 1040px; margin: 0 auto; padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 nav.top .brand { font-family: var(--serif); font-weight: 700; font-size: 18px; color: var(--ink); text-decoration: none; }
+nav.top .brand-row { display: inline-flex; align-items: center; gap: 10px; }
+nav.top .nav-due { font-size: 12px; font-weight: 700; color: var(--bad); background: var(--bad-soft); border: 1px solid var(--bad); border-radius: 4px; padding: 1px 7px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+a { color: var(--brand); text-underline-offset: 2px; }
 nav.top .links { display: flex; gap: 18px; align-items: center; font-size: 16px; flex-wrap: wrap; }
 nav.top .links a { color: var(--ink); text-decoration: none; }
 nav.top .links a:hover { color: var(--brand); text-decoration: underline; }
@@ -178,10 +181,14 @@ textarea { min-height: 80px; resize: vertical; }
 .btn.line { background: transparent; color: var(--ink); border: 1.5px solid var(--ink); }
 .deadline { margin-top: 22px; font-size: 15px; color: var(--muted); }
 .deadline strong { color: var(--ink); font-size: 17px; }
+.deadline.due { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 14px; border: 1.5px solid var(--bad); border-radius: 8px; background: var(--bad-soft); color: var(--bad); font-weight: 600; }
+.deadline.due strong { color: var(--bad); }
+.deadline.due .due-left { background: var(--bad); color: #fff; border-radius: 4px; padding: 2px 8px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.due-text { color: var(--bad); }
 @media (max-width: 820px) { .hero { grid-template-columns: 1fr; gap: 28px; padding-top: 32px; padding-bottom: 28px; } }
 
 /* 건축물대장 그림 */
-.ledger { background: #fff; border: 1.5px solid var(--ink); border-radius: 4px; padding: 0; font-size: 13px; color: var(--text); position: relative; box-shadow: 6px 6px 0 var(--brand-soft); max-width: 440px; justify-self: end; width: 100%; }
+.ledger { background: #fff; border: 1.5px solid var(--ink); border-radius: 4px; padding: 0; font-size: 13px; color: var(--text); position: relative; box-shadow: 6px 6px 0 var(--brand-soft); max-width: 440px; justify-self: end; width: 100%; overflow: clip; }
 .ledger .lh { display: flex; justify-content: space-between; align-items: center; border-bottom: 1.5px solid var(--ink); padding: 10px 14px; }
 .ledger .lh b { font-family: var(--serif); font-size: 17px; color: var(--ink); letter-spacing: 0.08em; }
 .ledger .mark { background: var(--stamp); color: #3d2f00; font-weight: 800; padding: 3px 9px; font-size: 13px; position: relative; }
@@ -263,8 +270,9 @@ footer.site-foot p { margin: 4px 0; }
 /* 휴대폰 하단 고정 버튼 */
 .dock { display: none; }
 @media (max-width: 720px) {
-  .dock { display: flex; gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.97); border-top: 1px solid var(--line); z-index: 20; }
+  .dock { display: flex; gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #fff; box-shadow: 0 -4px 12px rgba(23,50,77,.08); border-top: 1px solid var(--line); z-index: 20; }
   .dock .btn { flex: 1; text-align: center; padding: 14px 10px; font-size: 17px; }
+  .dock .btn.line { background: #fff; }
 }
 
 /* ── 1분 자가진단 ── */

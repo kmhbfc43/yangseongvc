@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { supabaseForRequest } from "@/lib/supabase/server";
 import { getMe, type Me } from "@/server/me";
 import { DEMO_COOKIE } from "@/demo/flag";
+import { SITE, daysLeft, filingOpen } from "@/site";
 
 /** Top bar. Server component: reads the session cookie, so it never flashes a wrong state. */
 export default async function Nav() {
@@ -15,7 +16,10 @@ export default async function Nav() {
     <>
       <nav className="top no-print">
         <div className="inner">
-          <Link href="/" className="brand">양성화 자가진단</Link>
+          <span className="brand-row">
+            <Link href="/" className="brand">양성화 자가진단</Link>
+            {filingOpen() && <span className="nav-due" title={`신고 마감 ${SITE.filingEnd.replace(/-/g, ".")}`}>마감 D-{daysLeft().toLocaleString("ko-KR")}</span>}
+          </span>
           <div className="links">
             <Link href="/check">1분 자가진단</Link>
             <Link href="/diagnosis">정밀진단</Link>

@@ -69,9 +69,9 @@ export default function Home() {
             <Link className="btn big line" href="/diagnosis">정밀진단</Link>
             <Link className="btn big line" href="/my">내 접수 확인</Link>
           </div>
-          <p className="deadline">
+          <p className={open ? "deadline due" : "deadline"}>
             {open
-              ? <>신고 마감 {SITE.filingEnd.replace(/-/g, ".")} · <strong>{left.toLocaleString("ko-KR")}일 남음</strong></>
+              ? <><span className="due-label">신고 마감</span> <strong>{SITE.filingEnd.replace(/-/g, ".")}</strong> <span className="due-left">D-{left.toLocaleString("ko-KR")}</span></>
               : left > 0 && new Date() < new Date(SITE.filingStart)
                 ? <>신고 접수 <strong>{SITE.filingStart.replace(/-/g, ".")}</strong>부터 {SITE.filingEnd.replace(/-/g, ".")}까지</>
                 : <>신고 기간({SITE.filingStart.replace(/-/g, ".")} ~ {SITE.filingEnd.replace(/-/g, ".")})이 끝났습니다.</>}
@@ -182,7 +182,7 @@ export default function Home() {
 
       <section className="sec">
         <div className="pub closing">
-          <h2>신고는 {SITE.filingEnd.slice(0, 4)}년 {Number(SITE.filingEnd.slice(5, 7))}월 {Number(SITE.filingEnd.slice(8))}일까지입니다</h2>
+          <h2>신고는 <span className="due-text">{SITE.filingEnd.slice(0, 4)}년 {Number(SITE.filingEnd.slice(5, 7))}월 {Number(SITE.filingEnd.slice(8))}일</span>까지입니다</h2>
           <Link className="btn big" href="/check">1분 자가진단 시작</Link>
         </div>
       </section>
