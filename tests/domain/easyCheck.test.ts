@@ -160,3 +160,26 @@ describe("QA 피드백 (2026-12-16)", () => {
     expect(easyCheck({ ...base, paid: "never" }, AS_OF).fineZero).toBeNull();
   });
 });
+
+
+describe("건축물대장과 답이 다를 때 (QA 2026-12-17)", () => {
+  const base = { violations: ["rooftop"], building: "detached", completed: "yes", size: "s165", residentialHalf: "unknown", area: "a20", paid: "never" } as const;
+  it("대장이 판매시설·3,699㎡면 가능성 높음이 아니라 확인 필요", () => {
+    const r = easyCheck({ ...base, violations: [...base.violations], register: { mainPurpose: "판매시설", floorArea: 3699.34 } });
+    expect(r.verdict).toBe("check");
+    expect(r.registerConflict).toBe(true);
+    expect(r.reasons.map((x) => x.text).join(" ")).toMatch(/판매시설/);
+    expect(r.reasons.map((x) => x.text).join(" ")).toMatch(/3,699\.34㎡인데 「165㎡ 이하」를/);
+    expect(r.reasons.some((x) => x.tone === "ok" && /165㎡ 이하 기준에 맞습니다/.test(x.text))).toBe(false);
+  });
+  it("단독주택 대장 200㎡에 165㎡ 이하를 고르면 조례 기준 안내", () => {
+    const r = easyCheck({ ...base, violations: [...base.violations], register: { mainPurpose: "단독주택", floorArea: 200 } });
+    expect(r.registerConflict).toBe(true);
+    expect(r.reasons.some((x) => /조례로 기준을 넓힌 지역/.test(x.text))).toBe(true);
+  });
+  it("대장과 맞으면 경고 없음", () => {
+    const r = easyCheck({ ...base, violations: [...base.violations], register: { mainPurpose: "단독주택", floorArea: 120 } });
+    expect(r.registerConflict).toBe(false);
+    expect(r.verdict).toBe("likely");
+  });
+});

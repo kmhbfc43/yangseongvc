@@ -240,7 +240,7 @@ textarea { min-height: 80px; resize: vertical; }
   .ledger .stamp { width: 84px; height: 84px; font-size: 16px; right: 14px; bottom: 8px; }
 }
 @media (max-width: 620px) {
-  .ledger td:last-child { padding-right: 86px; }
+  .ledger tr:nth-last-child(-n+3) td:last-child { padding-right: 86px; }
   .ledger .stamp { width: 74px; height: 74px; font-size: 15px; right: 8px; bottom: 10px; }
   .ledger .stamp small { font-size: 10px; }
 }
@@ -482,11 +482,15 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 
 .jstrip { margin: 10px 0 6px; }
 .jstrip-row { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; align-items: center; }
-.jstrip-row span { height: 30px; border-radius: 6px; display: grid; place-items: center; background: #eef1f4; color: var(--faint); }
+.jstrip-row span { display: grid; justify-items: center; gap: 3px; background: none !important; box-shadow: none !important; color: var(--faint); }
+.jstrip-row span i { width: 100%; height: 30px; border-radius: 6px; display: grid; place-items: center; background: #eef1f4; font-style: normal; }
+.jstrip-row span small { font-size: 11px; line-height: 1; color: var(--faint); white-space: nowrap; }
 .jstrip-row span svg { width: 17px; height: 17px; }
-.jstrip-row span.done { background: var(--ink); color: #fff; }
-.jstrip-row span.now { background: var(--stamp); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
-.jstrip-row span.stopped { background: var(--bad-soft); color: var(--bad); box-shadow: inset 0 0 0 2px var(--bad); }
+.jstrip-row span.done small, .jstrip-row span.now small { color: var(--ink); font-weight: 600; }
+.jstrip-row span.stopped small { color: var(--bad); font-weight: 600; }
+.jstrip-row span.done i { background: var(--ink); color: #fff; }
+.jstrip-row span.now i { background: var(--stamp); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.jstrip-row span.stopped i { background: var(--bad-soft); color: var(--bad); box-shadow: inset 0 0 0 2px var(--bad); }
 .jstrip-label { margin-top: 6px; font-size: 14px; font-weight: 600; color: var(--ink); }
 
 .nextsteps { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: start; background: #fff; border: 1px solid var(--line); border-left: 6px solid var(--stamp); border-radius: var(--radius); padding: 18px; margin: 0 0 16px; }

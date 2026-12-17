@@ -14,6 +14,7 @@ import { EASY_HANDOFF_KEY, type EasyHandoff } from "@/domain/easyToDiagnosis";
 import { Picto } from "../_components/Pictos";
 import { PrintHead, ResultShare, shareLink, shareText } from "../_components/ResultShare";
 import { LedgerAfter, SHORT_VIOLATION } from "../_components/Ledger";
+import { josa } from "@/josa";
 
 type StepId = "address" | "violations" | "building" | "completed" | "size" | "half" | "area" | "paid";
 
@@ -191,7 +192,8 @@ export default function EasyCheck() {
   const steps = useMemo(() => stepsFor(a), [a]);
   const step = steps[Math.min(i, steps.length - 1)]!;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
-  const result = useMemo(() => (done ? easyCheck({ ...a, registeredAs: reg?.registeredAs ?? null, std: reg?.landPrice ? { structure: reg.structure ?? null, landPricePerSqm: reg.landPrice } : null }, today) : null), [done, a, today, reg?.registeredAs, reg?.landPrice, reg?.structure]);
+  const result = useMemo(() => (done ? easyCheck({ ...a, registeredAs: reg?.registeredAs ?? null,
+    register: reg?.status === "ok" ? { mainPurpose: reg.mainPurpose, floorArea: reg.floorArea } : null, std: reg?.landPrice ? { structure: reg.structure ?? null, landPricePerSqm: reg.landPrice } : null }, today) : null), [done, a, today, reg?.registeredAs, reg?.landPrice, reg?.structure, reg?.status, reg?.mainPurpose, reg?.floorArea]);
 
   const scrollTop = () => top.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   const nav = (ni: number, nd: boolean) => {
@@ -326,11 +328,11 @@ export default function EasyCheck() {
           )}
         </section>
 
-        {result.verdict !== "unlikely" && (
+        {result.verdict !== "unlikely" && !result.registerConflict && (
           <LedgerAfter
             kind={a.building === "villa" ? "collective" : "general"}
             address={reg?.jibunAddr || reg?.roadAddr || "우리 집 주소"}
-            use={reg?.mainPurpose || (BUILDINGS.find((x) => x.v === a.building && a.building !== "unknown")?.t.replace(/ \(.+\)$/, "") ?? "주택")}
+            use={(reg?.mainPurpose && /주택|근린생활/.test(reg.mainPurpose) ? reg.mainPurpose : null) || (BUILDINGS.find((x) => x.v === a.building && a.building !== "unknown")?.t.replace(/ \(.+\)$/, "") ?? "주택")}
             area={reg?.floorArea != null && a.building !== "villa" ? `${reg.floorArea.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}㎡` : a.size !== "unknown" && a.building !== "unknown" ? (SIZES[a.building].find((x) => x.v === a.size)?.t ?? "-") : "-"}
             violation={[
               a.violations.filter((v) => v !== "unknown").map((v) => SHORT_VIOLATION[v]).join(", ") || "위반 부분",
@@ -453,7 +455,7 @@ export default function EasyCheck() {
         <p className="help">건물 종류마다 대상이 되는 면적 기준이 다릅니다.</p>
         {reg?.status === "loading" && <p className="help">건축물대장을 불러오는 중입니다…</p>}
         {reg?.status === "ok" && reg.mainPurpose && (
-          <p className="help">건축물대장에는 <strong>「{reg.mainPurpose}」</strong>로 되어 있어요.{reg.building ? " 맞으면 그대로 다음을 누르세요." : ""}</p>
+          <p className="help">건축물대장에는 <strong>「{reg.mainPurpose}」</strong>{josa(`「${reg.mainPurpose}」`, "으로/로").slice(`「${reg.mainPurpose}」`.length)} 되어 있습니다.{reg.building ? " 그에 맞는 건물을 미리 골라 두었습니다. 맞으면 그 칸이나 「다음」을 누르고, 다르면 실제 건물을 누르세요." : ""}</p>
         )}
         {reg?.registeredAs && (
           <div className="note warn">{reg.registeredAs === "apartment" ? "아파트" : "연립주택"}는 이번 특별법 대상이 아닙니다 (단독·다가구·다세대주택과 집으로 쓰는 근린생활시설만 대상). 주소를 잘못 골랐다면 이전으로 돌아가 다시 찾아 주세요.</div>

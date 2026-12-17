@@ -8,17 +8,17 @@ import type { ReactNode } from "react";
  * - <JourneyStrip>: 가로 아이콘 줄 — 사건 카드
  */
 export type JourneyKey = "check" | "apply" | "assign" | "contract" | "survey" | "file" | "review" | "fine" | "approved";
-interface Step { key: JourneyKey; title: string; who: string; text: string }
+interface Step { key: JourneyKey; title: string; short: string; who: string; text: string }
 export const JOURNEY: Step[] = [
-  { key: "check", title: "자가진단", who: "나", text: "1분 자가진단이나 정밀진단으로 대상인지, 비용이 얼마인지 봅니다." },
-  { key: "apply", title: "상담 신청", who: "나", text: "이름과 연락처만 남기면 됩니다. 로그인은 필요 없습니다." },
-  { key: "assign", title: "건축사 배정", who: "건축사가 연락", text: "담당 건축사사무소가 정해지면 전화로 연락드립니다." },
-  { key: "contract", title: "계약 서명", who: "나 · 건축사", text: "건축사가 보낸 용역계약을 「내 접수」에서 확인하고 휴대폰으로 서명합니다." },
-  { key: "survey", title: "현장조사·도면", who: "건축사", text: "건축사가 위반 부분을 실측하고 현황도면과 현장조사서를 만듭니다." },
-  { key: "file", title: "시·군·구청 신고", who: "건축사", text: "건축사가 관할 시·군·구청에 특정건축물 신고를 합니다." },
-  { key: "review", title: "건축위원회 심의", who: "시·군·구청 · 약 30일", text: "보완 요청이 오면 건축사가 대응합니다." },
-  { key: "fine", title: "과태료 납부", who: "나", text: "시·군·구청 고지서대로 냅니다. 1년 안에 나눠 내는 것도 가능합니다." },
-  { key: "approved", title: "사용승인", who: "완료", text: "건축물대장의 위반 표시가 지워집니다." },
+  { key: "check", short: "진단", title: "자가진단", who: "나", text: "1분 자가진단이나 정밀진단으로 대상인지, 비용이 얼마인지 봅니다." },
+  { key: "apply", short: "신청", title: "상담 신청", who: "나", text: "이름과 연락처만 남기면 됩니다. 로그인은 필요 없습니다." },
+  { key: "assign", short: "배정", title: "건축사 배정", who: "건축사가 연락", text: "담당 건축사사무소가 정해지면 전화로 연락드립니다." },
+  { key: "contract", short: "계약", title: "계약 서명", who: "나 · 건축사", text: "건축사가 보낸 용역계약을 「내 접수」에서 확인하고 휴대폰으로 서명합니다." },
+  { key: "survey", short: "조사", title: "현장조사·도면", who: "건축사", text: "건축사가 위반 부분을 실측하고 현황도면과 현장조사서를 만듭니다." },
+  { key: "file", short: "신고", title: "시·군·구청 신고", who: "건축사", text: "건축사가 관할 시·군·구청에 특정건축물 신고를 합니다." },
+  { key: "review", short: "심의", title: "건축위원회 심의", who: "시·군·구청 · 약 30일", text: "보완 요청이 오면 건축사가 대응합니다." },
+  { key: "fine", short: "납부", title: "과태료 납부", who: "나", text: "시·군·구청 고지서대로 냅니다. 1년 안에 나눠 내는 것도 가능합니다." },
+  { key: "approved", short: "승인", title: "사용승인", who: "완료", text: "건축물대장의 위반 표시가 지워집니다." },
 ];
 
 /** 사건 단계 → 진행 중인 여정 칸 (그 칸 앞까지는 끝남) */
@@ -78,6 +78,14 @@ export function JourneyMap({ stage, highlight, compact = false }: { stage?: stri
 }
 
 /** 가로 아이콘 줄 + 현재 칸 이름 */
+/** 소유자 화면 배지: 진행 표시줄과 같은 말로 (예: 「계약 서명 단계」) */
+export function journeyStageLabel(stage: string): string {
+  const { current, stopped } = journeyIndex(stage);
+  if (stopped) return stopped === "rejected" ? "반려" : "철회";
+  if (current >= JOURNEY.length - 1) return stage === "approved" ? "사용승인 완료" : JOURNEY[JOURNEY.length - 1]!.title;
+  return `${JOURNEY[current]!.title} 단계`;
+}
+
 export function JourneyStrip({ stage }: { stage: string }) {
   const { current, stopped } = journeyIndex(stage);
   const label = current >= JOURNEY.length ? "모두 끝났습니다" : `${current + 1}/${JOURNEY.length} ${JOURNEY[current]!.title}${stopped ? (stopped === "rejected" ? " · 반려" : " · 철회") : ""}`;
@@ -85,7 +93,9 @@ export function JourneyStrip({ stage }: { stage: string }) {
     <div className="jstrip" aria-label={`진행: ${label}`}>
       <div className="jstrip-row">
         {JOURNEY.map((s, i) => (
-          <span key={s.key} title={s.title} className={i < current ? "done" : i === current ? (stopped ? "stopped" : "now") : "next"}><JourneyIcon k={s.key} /></span>
+          <span key={s.key} title={s.title} className={i < current ? "done" : i === current ? (stopped ? "stopped" : "now") : "next"}>
+            <i><JourneyIcon k={s.key} /></i><small>{s.short}</small>
+          </span>
         ))}
       </div>
       <div className="jstrip-label">{label}</div>

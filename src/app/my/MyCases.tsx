@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { CitizenCase } from "@/server/cases";
 import { api, fmtDateTime, won } from "../_components/api";
 import { StagePill } from "../_components/StageBar";
-import { JourneyStrip, NextSteps } from "../_components/Journey";
+import { JourneyStrip, NextSteps, journeyStageLabel } from "../_components/Journey";
 
 type Data = { signedIn: boolean; cookieCases: CitizenCase[]; accountCases: CitizenCase[]; canLinkCookieCases: boolean };
 
@@ -37,7 +37,7 @@ function CaseCard({ c, onChanged }: { c: CitizenCase; onChanged: () => void }) {
     <div className="case">
       <div className="top">
         <span className="no">{c.caseNo}</span>
-        <StagePill stage={c.stage} />
+        <span className={`pill ${c.stage === "approved" ? "ok" : c.stage === "rejected" || c.stage === "withdrawn" ? "bad" : ""}`} style={{ marginLeft: 0 }}>{journeyStageLabel(c.stage)}</span>
       </div>
       <div className="addr">{c.address}</div>
       <JourneyStrip stage={c.stage} />

@@ -1,3 +1,4 @@
+import { josa } from "@/josa";
 /**
  * 1분 자가진단 (쉬운 모드).
  * 소유자가 알 만한 질문(위반 종류, 건물 종류, 완공 시기, 대략 크기, 이행강제금 낸 횟수)만 받아
@@ -28,6 +29,8 @@ export interface EasyAnswers {
   paid: EasyPaid;
   /** 주소로 불러온 건축물대장 주용도가 이번 특별법 대상이 아닌 공동주택일 때 (아파트·연립주택) */
   registeredAs?: "apartment" | "row_house" | null;
+  /** 주소로 불러온 건축물대장 주용도·연면적 — 고른 답과 다르면 확인 필요로 안내 */
+  register?: { mainPurpose: string | null; floorArea: number | null } | null;
   /** 주소로 불러온 건물 구조·㎡당 개별공시지가 — 있으면 시가표준액을 지수표로 계산 */
   std?: { structure: StructureKey | null; landPricePerSqm: number | null } | null;
 }
@@ -63,6 +66,8 @@ export interface EasyResult {
   verdict: EasyVerdict;
   /** 과태료가 0원이 되는 경우의 안내 (이미 낸 이행강제금이 5회분 이상) */
   fineZero: "all" | "low" | null;
+  /** 건축물대장(주용도·연면적)이 고른 답과 맞지 않음 */
+  registerConflict: boolean;
   reasons: EasyReason[];
   /** 과태료 + 취득세 등 법정 비용 범위. 넓이를 모르면 null */
   cost: { total: EasyRange; fine: EasyRange; tax: EasyRange } | null;
@@ -137,6 +142,7 @@ function estimateFor(a: EasyAnswers, area: number, small: boolean, paidRounds: n
   return { input, est: estimateCase(input) };
 }
 
+const SIZE_TEXT: Record<EasySize, string> = { s60: "60㎡ 이하", s85: "85㎡ 이하", s165: "165㎡ 이하", s330: "165㎡ 넘고 330㎡ 이하", s660: "660㎡ 이하", over: "기준 넘음", unknown: "모름" };
 const PAID: Record<Exclude<EasyPaid, "unknown">, number> = { never: 0, "1": 1, "2": 2, "3": 3, "4": 4, "5plus": 5 };
 
 export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyResult {
@@ -182,6 +188,31 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
     if (a.size === "over") reasons.push({ tone: "no", text: "상가주택은 집으로 쓰는 형태에 따라 면적 기준이 다르고, 가장 넓은 기준도 연면적 660㎡(약 200평) 이하입니다." });
     else if (a.size === "unknown") { toCheck(); reasons.push({ tone: "check", text: "상가주택은 연면적 660㎡(약 200평) 이하인지 확인이 필요합니다." }); }
     else reasons.push({ tone: "ok", text: "연면적 660㎡ 이하로 상가주택의 가장 넓은 면적 기준에는 맞습니다. 집으로 쓰는 형태에 따른 정확한 기준은 건축사가 확인합니다." });
+  }
+
+  // 건축물대장과 고른 답이 다른 경우 (다른 건물을 골랐거나 답을 잘못 고른 경우)
+  let registerConflict = false;
+  const reg = a.register;
+  if (reg && !a.registeredAs) {
+    if (reg.mainPurpose && !/주택|근린생활/.test(reg.mainPurpose)) {
+      registerConflict = true; toCheck();
+      reasons.push({ tone: "check", text: `건축물대장 주용도가 「${reg.mainPurpose}」입니다. 이번 특별법은 주택과 집으로 쓰는 근린생활시설만 대상이라 대상이 아닐 수 있습니다. 주소를 맞게 골랐는지 확인해 주세요.` });
+    }
+    const cap = a.building === "detached" ? [165, 330] : a.building === "multi_household" || a.building === "ngs_building" ? [660] : null;
+    if (cap && reg.floorArea != null && reg.floorArea > 0 && a.size !== "unknown") {
+      const regSize: EasySize = reg.floorArea <= cap[0]! ? (a.building === "detached" ? "s165" : "s660") : cap[1] && reg.floorArea <= cap[1] ? "s330" : "over";
+      const rank: Partial<Record<EasySize, number>> = { s165: 0, s330: 1, s660: 0, over: 2 };
+      if ((rank[regSize] ?? 0) > (rank[a.size] ?? 0)) {
+        registerConflict = true; toCheck();
+        const fmt = reg.floorArea.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+        const limit = regSize === "s330"
+          ? "단독주택 기본 기준 165㎡를 넘어, 조례로 기준을 넓힌 지역(최대 330㎡)에서만 대상이 됩니다"
+          : `${BUILDING_NAME[a.building]} 면적 기준(최대 ${cap[cap.length - 1]}㎡)을 넘어 대상이 아닐 수 있습니다`;
+        // 고른 넓이로 '기준에 맞습니다'라고 한 줄은 대장과 어긋나므로 뺌
+        for (let k = reasons.length - 1; k >= 0; k--) if (reasons[k]!.tone === "ok" && /기준에 맞습니다|기준에는 맞습니다/.test(reasons[k]!.text)) reasons.splice(k, 1);
+        reasons.push({ tone: "check", text: `건축물대장의 연면적은 ${fmt}㎡인데 ${josa(`「${SIZE_TEXT[a.size]}」`, "을/를")} 고르셨습니다. 대장 면적이 맞다면 ${limit}.` });
+      }
+    }
   }
 
   // 근생 → 주택
@@ -257,7 +288,7 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
   // 안 맞는 것부터 보여 줌 (대상 아님 결과 위에 '맞습니다'가 먼저 나오지 않도록)
   const order = { no: 0, check: 1, ok: 2 } as const;
   reasons.sort((x, y) => order[x.tone] - order[y.tone]);
-  return { verdict, fineZero, reasons, cost, notes, documents, engine: { eligibility: elig, estimate: estimateMid } };
+  return { verdict, fineZero, registerConflict, reasons, cost, notes, documents, engine: { eligibility: elig, estimate: estimateMid } };
 }
 
 export function areaLabel(a: EasyArea): string {

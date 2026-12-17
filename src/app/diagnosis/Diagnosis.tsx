@@ -347,7 +347,7 @@ export default function Diagnosis() {
           const villa = w.building === "villa";
           const a = villa ? w.unitLegal : w.legalTotal;
           return <LedgerAfter kind={villa ? "collective" : "general"} address={w.jibunAddr || w.roadAddr || "우리 집 주소"}
-            use={w.mainPurpose || typeLabel || "주택"} area={a > 0 ? `${a.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}㎡` : "-"} violation={viol} />;
+            use={(w.mainPurpose && /주택|근린생활/.test(w.mainPurpose) ? w.mainPurpose : null) || typeLabel || "주택"} area={a > 0 ? `${a.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}㎡` : "-"} violation={viol} />;
         })()}
 
         <ResultShare title="양성화 정밀진단 결과" text={sendText} />
@@ -397,6 +397,9 @@ export default function Diagnosis() {
       {step === "building" && (<>
         <h1>어떤 건물인가요?</h1>
         <p className="help">종류에 따라 대상 면적 기준이 다릅니다.{w.mainPurpose ? ` 건축물대장에는 「${w.mainPurpose}」로 되어 있습니다.` : ""}</p>
+        {w.mainPurpose && !/주택|근린생활/.test(w.mainPurpose) && (
+          <div className="note warn">건축물대장 주용도가 「{w.mainPurpose}」입니다. 이번 특별법은 주택과 집으로 쓰는 근린생활시설만 대상입니다. 주소를 맞게 골랐는지 확인해 주세요.</div>
+        )}
         <Cards value={w.building} onChange={(b) => set({ building: b })} options={BUILDINGS} pictos />
       </>)}
 
