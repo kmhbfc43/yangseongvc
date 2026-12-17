@@ -7,6 +7,9 @@ import type { Me } from "@/server/me";
 import { api, fmtDateTime, won } from "../../../_components/api";
 import { CaseDocuments, type RegistryForms } from "../../../_components/CaseDocuments";
 import { useOfficeSeal } from "../../../_components/OfficeSeal";
+import type { OfficeInfo } from "../../../_components/StatutoryForms";
+import { isDemoClient } from "@/demo/flag";
+import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { EligibilityResult } from "@/domain/eligibility";
 import type { CaseEstimate } from "@/domain/fees";
 import SelfCheck from "../../../_components/SelfCheck";
@@ -280,7 +283,19 @@ export default function CaseWorkspace({ id }: { id: string }) {
           meta={{ caseNo: c.case_no, address: c.address, officeName: me.offices.find((o) => o.id === c.office_id)?.name }}
           owner={d.contact ? { name: d.contact.owner_name, phone: d.contact.owner_phone, address: d.contact.owner_address } : null}
           files={d.files} filedAt={c.filed_at}
-          seal={seal}
+          seal={seal} caseId={c.id}
+          loadOffice={async () => {
+            const ov = await api<{ offices: OfficeInfo[] & { id: string }[] }>("/api/partner/overview");
+            return (ov.offices as (OfficeInfo & { id: string })[]).find((o) => o.id === c.office_id) ?? null;
+          }}
+          loadPhotos={async () => {
+            if (isDemoClient()) return [];
+            const sb = supabaseBrowser();
+            const ph = d.files.filter((f) => f.kind === "site_photo" && (f.mime_type ?? "").startsWith("image/")).slice(0, 10);
+            const out: { url: string; name: string }[] = [];
+            for (const f of ph) { const r = await sb.storage.from("case-files").createSignedUrl(f.storage_path, 3600); if (r.data) out.push({ url: r.data.signedUrl, name: f.file_name }); }
+            return out;
+          }}
           loadRegistry={async () => (await api<{ prefill: { forms: RegistryForms } }>(`/api/cases/${c.id}/registry`, { body: {} })).prefill.forms}
         />
       )}

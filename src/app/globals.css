@@ -614,3 +614,77 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .sign-slot { position: relative; display: inline-block; margin-left: 6px; }
 .sign-img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: 64px; max-width: 120px; pointer-events: none; mix-blend-mode: multiply; }
 .sheet-sign:has(.sign-img) { padding: 20px 0; }
+
+/* ── 법정서식 (시행령 별지 제1·2호) ── */
+.statutory-host { padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+.statutory { --fl: #222; font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; color: #111; }
+.statutory .fp { background: #fff; width: 100%; max-width: 210mm; margin: 0 auto 16px; padding: 12mm 12mm 10mm; box-shadow: 0 1px 6px rgba(0,0,0,.12); font-size: 11.5px; line-height: 1.45; box-sizing: border-box; }
+.fp-top { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; color: #333; }
+.fp-title { text-align: center; font-size: 22px; letter-spacing: .08em; margin: 6px 0 4px; font-weight: 800; }
+.fp-sub { display: flex; justify-content: space-between; font-size: 10px; color: #333; margin-bottom: 3px; }
+.fp-h2 { text-align: center; font-size: 15px; margin: 4px 0 6px; font-weight: 800; }
+.fp-h2.sm { font-size: 13px; margin-top: 10px; }
+.fp-h2.bar { background: #e6e6e6; padding: 3px 0; border-top: 1.5px solid var(--fl); border-bottom: 1px solid var(--fl); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ft { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 -1px; }
+.ft th, .ft td { border: 1px solid var(--fl); padding: 3px 5px; vertical-align: middle; word-break: keep-all; overflow-wrap: anywhere; }
+.ft th { font-weight: 600; text-align: center; background: #fafafa; }
+.ft tr.dark td, .ft .fp-band { background: #e6e6e6; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ft small { color: #444; font-size: 10px; }
+.ft td.c { text-align: center; } .ft td.r { text-align: right; } .ft td.l { text-align: left; }
+.ft.cnum td { text-align: center; }
+.ft.small-t th, .ft.small-t td { font-size: 10.5px; padding: 2px 3px; }
+.ft td.small, .ft .small { font-size: 10.5px; }
+.ft .vt { text-align: center; }
+.ft .fr { text-align: right; font-size: 10.5px; }
+.ft th.diag { position: relative; background: linear-gradient(to top right, transparent calc(50% - .5px), var(--fl) 50%, transparent calc(50% + .5px)); }
+.ft th.diag span:first-child { position: absolute; left: 5px; bottom: 2px; font-weight: 500; }
+.ft th.diag span:last-child { position: absolute; right: 5px; top: 2px; font-weight: 500; }
+.ft thead th.diag { height: 34px; }
+.fp-decl { margin: 12px 0 4px; font-size: 12px; }
+.fp-date { text-align: right; margin: 8px 0; font-size: 12px; }
+.fp-signrow { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin: 6px 0; font-size: 12px; }
+.fp-signrow > span:first-child { min-width: 64px; }
+.fp-signrow .fv { min-width: 110px; }
+.fp-to { margin: 18px 0 6px; font-size: 14px; }
+.fp-paper { text-align: right; font-size: 9.5px; color: #333; margin: 8px 0 0; }
+.fp-howto { margin: 4px 0 8px; padding-left: 18px; font-size: 10.5px; } .fp-howto li { margin: 1px 0; }
+.fp-flow { display: flex; align-items: stretch; gap: 6px; font-size: 10.5px; margin: 6px 0; } .fp-flow div { flex: 1; border: 1px solid var(--fl); padding: 4px 6px; display: grid; gap: 2px; } .fp-flow div:nth-child(3) { flex: 3; } .fp-flow i { align-self: center; font-style: normal; }
+.fp-photo { border-top: 1.5px solid var(--fl); margin-top: 4px; }
+.fp-photo-img { height: 92mm; display: grid; place-items: center; overflow: hidden; } .fp-photo-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.fp-photo-meta { display: grid; grid-template-columns: auto 1.4fr auto 1fr auto 1fr auto 1.2fr; gap: 6px; align-items: center; border-top: 1px solid var(--fl); border-bottom: 1px solid var(--fl); padding: 3px 0; font-size: 11px; }
+.fp-photo-note { min-height: 16mm; padding: 3px 0; font-size: 11px; border-bottom: 1px solid var(--fl); }
+/* 고칠 수 있는 칸 */
+.fv { display: inline-flex; align-items: baseline; gap: 2px; min-width: 2em; }
+.fv.blk { display: flex; width: 100%; }
+.fe { flex: 1; min-width: 1.5em; outline: none; white-space: pre-wrap; }
+.fe:empty::before { content: "\00a0"; }
+.fu { color: #333; font-size: .95em; }
+.fb { cursor: pointer; user-select: none; white-space: nowrap; }
+.fsign { position: relative; color: #666; font-size: 10.5px; white-space: nowrap; }
+.fsign img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: 56px; max-width: 110px; mix-blend-mode: multiply; pointer-events: none; }
+@media screen {
+  .statutory .fe { border-bottom: 1px dotted #9aa5b1; }
+  .statutory .fe:focus { background: #fffbe6; border-bottom-color: var(--ink); }
+  .statutory .edited .fe { background: #fff7d6; }
+  .statutory .fb:hover { background: #eef3f8; }
+}
+@media (max-width: 700px) { .statutory .fp { padding: 6mm 4mm; font-size: 10.5px; } .statutory { overflow-x: auto; } .statutory .fp { min-width: 560px; } }
+@media print {
+  @page { size: A4; margin: 0; }
+  body.print-sheet .statutory .fp { box-shadow: none; margin: 0; max-width: none; width: 210mm; min-height: 297mm; padding: 12mm 13mm 10mm; break-after: page; }
+  body.print-sheet .statutory .fp:last-of-type { break-after: auto; }
+  .statutory .ft tr { break-inside: avoid; }
+}
+/* 원본 서식 비율에 맞춘 칸 높이 */
+.statutory .ft th, .statutory .ft td { height: 8.2mm; }
+.statutory .ft.small-t th, .statutory .ft.small-t td { height: 7.4mm; }
+.statutory .fp-h2 + .ft.small-t td { height: 7.4mm; }
+.statutory .fp-photo-meta, .statutory .fp-photo-note { font-size: 11.5px; }
+.statutory .fp { font-size: 12px; }
+.statutory .fp-decl, .statutory .fp-date, .statutory .fp-signrow { margin-top: 14px; }
+.statutory .fp-signrow { margin: 14px 0; }
+.statutory .ft.dense th, .statutory .ft.dense td { height: 5.6mm; }
+.statutory .fp.tight .ft th, .statutory .fp.tight .ft td { height: 6.6mm; }
+.statutory .fp.tight .ft.dense th, .statutory .fp.tight .ft.dense td { height: 5mm; }
+.statutory .fp.tight .fp-howto { font-size: 10px; margin-bottom: 2px; }
+.statutory .fp.tight .fp-decl, .statutory .fp.tight .fp-date, .statutory .fp.tight .fp-signrow { margin: 8px 0; }

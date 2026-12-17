@@ -12,6 +12,7 @@ import { KIND_LABEL, TYPE_LABEL, VERDICT_TEXT, ZONE_LABEL } from "./labels";
 import { SURVEY_STEPS, type FormState } from "./selfCheckForm";
 import { itemHasOwn, liveBreakdown } from "./StdValueEditor";
 import { SignLine } from "./OfficeSeal";
+import { PaperProvider, ReportForm, SurveyForm, usePaperStore, type OfficeInfo } from "./StatutoryForms";
 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
@@ -296,7 +297,7 @@ export function Checklist({ form, eligibility, estimate, meta, seal }: { form: F
 }
 
 /* ───────────── 사건 화면의 「단계별 결과물」 ───────────── */
-export type DocKind = "survey" | "report" | "review" | "checklist";
+export type DocKind = "survey" | "reportForm" | "surveyForm" | "review" | "checklist";
 
 export function printOnlySheet() {
   document.body.classList.add("print-sheet");
@@ -305,11 +306,16 @@ export function printOnlySheet() {
   window.print();
 }
 
-export function CaseDocuments({ form, eligibility, estimate, meta, owner, files, filedAt, loadRegistry, seal }: {
+export function CaseDocuments({ caseId, form, eligibility, estimate, meta, owner, files, filedAt, loadRegistry, loadOffice, loadPhotos, seal }: {
   form: FormState | null; eligibility: EligibilityResult | null; estimate: CaseEstimate | null; meta: DocMeta;
   owner: { name: string; phone: string; address: string | null } | null; files: { kind: string; file_name: string }[]; filedAt: string | null;
   loadRegistry: () => Promise<RegistryForms | null>; seal?: string | null;
+  caseId: string; loadOffice: () => Promise<OfficeInfo | null>; loadPhotos: () => Promise<{ url: string; name: string }[]>;
 }) {
+  const [office, setOffice] = useState<OfficeInfo | null | undefined>(undefined);
+  const [photos, setPhotos] = useState<{ url: string; name: string }[]>([]);
+  const [openKind, setOpenKind] = useState<DocKind | null>(null);
+  const store = usePaperStore(`paper-${caseId}-${openKind ?? "none"}`);
   const [open, setOpen] = useState<DocKind | null>(null);
   const [stamp, setStamp] = useState(true);
   const useSeal = stamp && seal ? seal : null;
@@ -320,15 +326,21 @@ export function CaseDocuments({ form, eligibility, estimate, meta, owner, files,
   const reviewRows = form ? REVIEW_DOCS.filter((d) => !d.when || d.when(form)) : [];
   const reviewGot = reviewRows.filter((d) => !d.kinds.includes("other") && files.some((f) => d.kinds.includes(f.kind))).length;
   async function show(k: DocKind) {
-    setOpen(open === k ? null : k);
-    if (k === "report" && reg === undefined) {
+    const next = open === k ? null : k;
+    setOpen(next); setOpenKind(next);
+    if ((k === "reportForm" || k === "surveyForm") && reg === undefined) {
       try { setReg(await loadRegistry()); } catch (e) { setReg(null); setRegErr((e as Error).message); }
+    }
+    if ((k === "reportForm" || k === "surveyForm") && office === undefined) {
+      loadOffice().then(setOffice).catch(() => setOffice(null));
+      loadPhotos().then(setPhotos).catch(() => setPhotos([]));
     }
   }
   const rows: { k: DocKind; title: string; stage: string; status: React.ReactNode; ok: boolean }[] = [
     { k: "checklist", title: "양성화 검토 체크리스트", stage: "현장조사 전후", ok: !!form, status: form ? (eligibility ? "판정 반영" : "입력값 기준") : "현장조사 입력 전" },
-    { k: "survey", title: "현장조사서", stage: "현장조사", ok: saved, status: saved ? (confirmedAll ? "저장 · 단계별 확인 완료" : "저장 · 확인 안 한 단계 있음") : "아직 저장 안 함" },
-    { k: "report", title: "신고서 작성 자료", stage: "시·군·구청 신고", ok: saved, status: filedAt ? `신고 ${filedAt}` : saved ? "작성 가능" : "현장조사 저장 후" },
+    { k: "surveyForm", title: "특정건축물 현장조사서", stage: "현장조사 · 별지 제2호서식", ok: saved, status: saved ? (confirmedAll ? "작성 가능 · 단계별 확인 완료" : "작성 가능 · 확인 안 한 단계 있음") : "현장조사 저장 후" },
+    { k: "reportForm", title: "특정건축물 신고서", stage: "시·군·구청 신고 · 별지 제1호서식", ok: saved, status: filedAt ? `신고 ${filedAt}` : saved ? "작성 가능" : "현장조사 저장 후" },
+    { k: "survey", title: "부담금 산정 내역", stage: "현장조사 (시가표준액·과태료·세금)", ok: saved, status: saved ? "저장됨" : "아직 저장 안 함" },
     { k: "review", title: "심의도서 목록", stage: "건축위원회 심의", ok: !!form, status: form ? `${reviewGot}/${reviewRows.filter((d) => !d.kinds.includes("other")).length}종 올림` : "현장조사 입력 전" },
   ];
   return (
@@ -355,11 +367,23 @@ export function CaseDocuments({ form, eligibility, estimate, meta, owner, files,
             <button className="btn ghost" onClick={() => setOpen(null)}>닫기</button>
             {seal ? <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={stamp} onChange={(e) => setStamp(e.target.checked)} />도장·서명 넣기</label>
               : <span className="small muted">도장·서명은 「건축사 → 사무소 정보」에서 등록합니다</span>}
-            {open === "report" && reg === undefined && <span className="small muted">건축물대장 불러오는 중…</span>}
-            {open === "report" && regErr && <span className="small muted">대장을 불러오지 못해 빈칸으로 둡니다 ({regErr})</span>}
+            {(open === "reportForm" || open === "surveyForm") && reg === undefined && <span className="small muted">건축물대장 불러오는 중…</span>}
+            {(open === "reportForm" || open === "surveyForm") && regErr && <span className="small muted">대장을 불러오지 못해 빈칸으로 둡니다 ({regErr})</span>}
+            {(open === "reportForm" || open === "surveyForm") && store.edited > 0 && (
+              <button className="btn small ghost" onClick={() => { if (window.confirm("이 서식에서 직접 고친 칸을 모두 지우고 자동 값으로 되돌립니다.")) store.reset(); }}>고친 칸 {store.edited}개 되돌리기</button>
+            )}
           </div>
           {open === "survey" && <SurveySheet form={form} eligibility={eligibility} estimate={estimate} meta={meta} seal={useSeal} />}
-          {open === "report" && <ReportDraft form={form} meta={meta} owner={owner} reg={reg ?? null} filedAt={filedAt} seal={useSeal} />}
+          {(open === "reportForm" || open === "surveyForm") && (
+            <div className="survey-sheet statutory-host">
+              <PaperProvider paper={store.paper}>
+                {(() => {
+                  const sd = { caseId, form, meta, owner, reg: reg ?? null, office: office ?? null, filedAt, estimate, eligibility, photos, seal: useSeal };
+                  return open === "reportForm" ? <ReportForm {...sd} /> : <SurveyForm {...sd} />;
+                })()}
+              </PaperProvider>
+            </div>
+          )}
           {open === "review" && <ReviewDocs form={form} files={files} meta={meta} seal={useSeal} />}
           {open === "checklist" && <Checklist form={form} eligibility={eligibility} estimate={estimate} meta={meta} seal={useSeal} />}
         </>
