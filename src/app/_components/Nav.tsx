@@ -29,10 +29,13 @@ export default async function Nav() {
             {demo ? (
               <Link href="/demo?off=1">데모 종료</Link>
             ) : me.user ? (
+              <>
+              <Link href="/account/password">비밀번호</Link>
               <form action="/auth/signout" method="post" className="inline">
                 <span className="who" title={me.user.email ?? ""}>{me.user.name || me.user.email}</span>
                 <button className="btn link">로그아웃</button>
               </form>
+              </>
             ) : (
               <Link href="/login">로그인</Link>
             )}
