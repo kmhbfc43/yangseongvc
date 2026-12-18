@@ -13,6 +13,7 @@ import { SURVEY_STEPS, type FormState } from "./selfCheckForm";
 import { itemHasOwn, liveBreakdown } from "./StdValueEditor";
 import { SignLine } from "./OfficeSeal";
 import { PaperProvider, ReportForm, SurveyForm, usePaperStore, type OfficeInfo } from "./StatutoryForms";
+import { checkCells, ManualCheckTable, SurveyCheckTable, useCheckPicks } from "./SurveyChecks";
 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
@@ -247,21 +248,10 @@ export function ReviewDocs({ form, files, meta, seal }: { form: FormState; files
 }
 
 /* ───────────── 양성화 검토 체크리스트 ───────────── */
-export function Checklist({ form, eligibility, estimate, meta, seal }: { form: FormState; eligibility: EligibilityResult | null; estimate: CaseEstimate | null; meta: DocMeta; seal?: string | null }) {
+export function Checklist({ form, eligibility, estimate, meta, seal, checks }: { form: FormState; eligibility: EligibilityResult | null; estimate: CaseEstimate | null; meta: DocMeta; seal?: string | null; checks: ReturnType<typeof useCheckPicks> }) {
   const { total } = derive(form);
   const pill = (v: string) => <span className={`pill ${v === "eligible" ? "ok" : v === "ineligible" ? "bad" : "warn"}`} style={{ marginLeft: 0 }}>{v === "eligible" ? "충족" : v === "ineligible" ? "부적합" : "확인 필요"}</span>;
-  const manual: [string, string][] = [
-    ["2023.12.31 이전 완공 증빙 확보 (항공사진·로드뷰 촬영일 등)", "법 제3조 제1항"],
-    ["위반 부분 실측 (발코니 확장 포함, 다세대는 세대별 전용면적)", "법 제3조 제1항 제1호"],
-    ["주거용 비율 50% 이상 (층별 용도 확인)", "법 제2조 제1항 제2호"],
-    ["토지이용계획확인원으로 적용 제외 구역 확인", "법 제3조 제2항"],
-    ["건물 앞 도로 폭 실측 (3m 미만이면 화재안전 확인)", "법 제6조 제1항 제2호"],
-    ["대지 사용 권리 (소유 또는 사용 동의)", "법 제6조"],
-    ["체납 과태료·이행강제금 여부 확인", "법 제6조 제1항 제4호"],
-    ["구조 안전 확인 필요 여부", "건축사 판단"],
-    ["근린생활시설 주택 사용 시 피난·방화·소방 기준", "법 제6조 제1항 제3호"],
-    ["주차장 설치 또는 설치비 납부 대상 여부", "법 제7조"],
-  ];
+  let n = 1;
   return (
     <section className="card survey-sheet">
       <Head title="양성화 검토 체크리스트" meta={meta} />
@@ -272,7 +262,7 @@ export function Checklist({ form, eligibility, estimate, meta, seal }: { form: F
       </dl>
       {eligibility && eligibility.findings.length > 0 && (
         <>
-          <h3>1. 자동 판정 항목 (입력값 기준)</h3>
+          <h3>{n++}. 자동 판정 항목 (입력값 기준)</h3>
           <table className="t sheet-t">
             <tbody>
               {eligibility.findings.map((f) => (
@@ -282,13 +272,10 @@ export function Checklist({ form, eligibility, estimate, meta, seal }: { form: F
           </table>
         </>
       )}
-      <h3>{eligibility?.findings.length ? 2 : 1}. 건축사 확인 항목</h3>
-      <table className="t sheet-t">
-        <thead><tr><th>항목</th><th>근거</th><th style={{ width: 60 }}>확인</th></tr></thead>
-        <tbody>
-          {manual.map(([t, b]) => <tr key={t}><td>{t}</td><td className="small muted">{b}</td><td className="sheet-box">☐</td></tr>)}
-        </tbody>
-      </table>
+      <h3>{n++}. 현장조사 항목 <span className="small muted">— 현장조사서 「조사 사항」에 그대로 들어갑니다</span></h3>
+      <SurveyCheckTable form={form} {...checks} />
+      <h3>{n++}. 건축사 확인 항목</h3>
+      <ManualCheckTable {...checks} />
       {eligibility && eligibility.conditions.length > 0 && (
         <><h3>승인 조건</h3><ul>{eligibility.conditions.map((c) => <li key={c}>{c}</li>)}</ul></>
       )}
@@ -317,6 +304,7 @@ export function CaseDocuments({ caseId, form, eligibility, estimate, meta, owner
   const [photos, setPhotos] = useState<{ url: string; name: string }[]>([]);
   const [openKind, setOpenKind] = useState<DocKind | null>(null);
   const store = usePaperStore(`paper-${caseId}-${openKind ?? "none"}`);
+  const checks = useCheckPicks(caseId);
   const [open, setOpen] = useState<DocKind | null>(null);
   const [stamp, setStamp] = useState(true);
   const useSeal = stamp && seal ? seal : null;
@@ -379,14 +367,14 @@ export function CaseDocuments({ caseId, form, eligibility, estimate, meta, owner
             <div className="survey-sheet statutory-host">
               <PaperProvider paper={store.paper}>
                 {(() => {
-                  const sd = { caseId, form, meta, owner, reg: reg ?? null, office: office ?? null, filedAt, estimate, eligibility, photos, seal: useSeal };
+                  const sd = { caseId, form, meta, owner, reg: reg ?? null, office: office ?? null, filedAt, estimate, eligibility, photos, seal: useSeal, cells: checkCells(checks.picks, form) };
                   return open === "reportForm" ? <ReportForm {...sd} /> : <SurveyForm {...sd} />;
                 })()}
               </PaperProvider>
             </div>
           )}
           {open === "review" && <ReviewDocs form={form} files={files} meta={meta} seal={useSeal} />}
-          {open === "checklist" && <Checklist form={form} eligibility={eligibility} estimate={estimate} meta={meta} seal={useSeal} />}
+          {open === "checklist" && <Checklist form={form} eligibility={eligibility} estimate={estimate} meta={meta} seal={useSeal} checks={checks} />}
         </>
       )}
     </>

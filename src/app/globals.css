@@ -714,3 +714,25 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .statutory .fp.tight .ft.dense th, .statutory .fp.tight .ft.dense td { height: 5mm; }
 .statutory .fp.tight .fp-howto { font-size: 10px; margin-bottom: 2px; }
 .statutory .fp.tight .fp-decl, .statutory .fp.tight .fp-date, .statutory .fp.tight .fp-signrow { margin: 8px 0; }
+
+/* 체크리스트 현장조사 항목: 미리 정한 문구 고르기 */
+.ck-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 8px; }
+.ck td { vertical-align: top; }
+.ck-group td { background: #f4f6f8; font-weight: 700; font-size: 13px; color: var(--ink); padding: 5px 8px; }
+.ck-pill { display: inline-block; margin: 4px 0 0 !important; font-size: 11.5px; }
+.ck-pill.ok { background: var(--ok-soft, #e6f4ea); color: var(--ok); }
+.ck-pill.bad { background: var(--bad-soft, #fdecea); color: var(--bad, #b42318); }
+.ck-pill.cond, .ck-pill.check { background: var(--warn-soft); color: var(--warn); }
+.ck-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.ck-chip { text-align: left; border: 1.5px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13.5px; line-height: 1.4; color: var(--text); cursor: pointer; }
+.ck-chip:hover { border-color: #9fb0c0; }
+.ck-chip.on { border-color: var(--ink); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); font-weight: 600; }
+.ck-chip.bad.on { border-color: var(--bad, #b42318); box-shadow: inset 0 0 0 1px var(--bad, #b42318); background: #fff6f5; color: var(--bad, #b42318); }
+.ck-chip.cond.on, .ck-chip.check.on { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); background: #fffaf0; color: var(--warn); }
+.ck-slots { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: 13px; color: var(--muted); }
+.ck-slots label { display: inline-flex; align-items: center; gap: 4px; }
+.ck-slots input { width: 70px; padding: 4px 6px; text-align: right; }
+.ck-text { width: 100%; margin-top: 6px; padding: 5px 8px; font-size: 13px; }
+.ck-box { border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--ink); padding: 2px; }
+.ck-print { font-size: 13px; }
+@media print { .ck-box { font-size: 16px; } .ck-pill { border: 1px solid currentColor; } }

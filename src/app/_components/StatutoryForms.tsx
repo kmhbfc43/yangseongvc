@@ -16,6 +16,8 @@ export interface StatutoryData {
   caseId: string; form: FormState; meta: DocMeta; owner: { name: string; phone: string; address: string | null } | null;
   reg: RegistryForms | null; office: OfficeInfo | null; filedAt: string | null;
   estimate: CaseEstimate | null; eligibility: EligibilityResult | null; photos: { url: string; name: string }[]; seal: string | null;
+  /** 체크리스트에서 고른 「조사 사항」 문구 (칸 id → 문구) */
+  cells?: Record<string, string>;
 }
 
 /* ───────── 칸: 자동 값 + 직접 고치기 (이 기기에 저장) ───────── */
@@ -267,6 +269,7 @@ export function SurveyForm(d: StatutoryData) {
   const anyAdd = x.vs.some((v) => v.createsFloorArea);
   const parkingObl = !!est?.parking.obligated;
   const cols = Array.from({ length: 5 }, (_, i) => x.vs[i]);
+  const c = d.cells ?? {};
   const today = new Date();
   const fails = d.eligibility?.findings.filter((z) => z.verdict !== "eligible").map((z) => z.message) ?? [];
   const opinion = d.eligibility
@@ -291,16 +294,16 @@ export function SurveyForm(d: StatutoryData) {
           <colgroup><col style={{ width: "16%" }} /><col style={{ width: "36%" }} /><col /></colgroup>
           <tbody>
             <tr><th colSpan={3} className="c fp-band">조 사 사 항</th></tr>
-            <tr><th rowSpan={5}>대지 현황</th><td className="c">대지의 안전</td><td><F id="s.safe" /></td></tr>
-            <tr><td className="c">도로와의 관계</td><td><F id="s.road" v={f.road ? `폭 ${f.road}m 도로에 접함${(num(f.road) || 0) < 3 ? " (3m 미만 — 화재안전 확인 필요)" : ""}` : ""} /></td></tr>
-            <tr><td className="c">3미터 이상 도로에 접하는 길이</td><td><F id="s.roadLen" /></td></tr>
-            <tr><td className="c">상수도시설 현황</td><td><F id="s.water" /></td></tr>
-            <tr><td className="c">하수도시설 현황</td><td><F id="s.sewer" /></td></tr>
-            <tr><th rowSpan={5}>② 건축물<br />현황</th><td className="c">구조안전</td><td><F id="s.structSafe" /></td></tr>
-            <tr><td className="c">소방상 지장 유무</td><td><F id="s.fire" /></td></tr>
-            <tr><td className="c">위생상 지장 유무</td><td><F id="s.hyg" /></td></tr>
-            <tr><td className="c">피난상 지장 유무</td><td><F id="s.evac" /></td></tr>
-            <tr><td className="c">도시계획상 지장 유무</td><td><F id="s.plan" v={f.zones.length ? "적용 제외 구역 확인 필요" : ""} /></td></tr>
+            <tr><th rowSpan={5}>대지 현황</th><td className="c">대지의 안전</td><td><F id="s.safe" v={c["s.safe"]} /></td></tr>
+            <tr><td className="c">도로와의 관계</td><td><F id="s.road" v={c["s.road"] ?? (f.road ? `폭 ${f.road}m 도로에 접함${(num(f.road) || 0) < 3 ? " (3m 미만 — 화재안전 확인 필요)" : ""}` : "")} /></td></tr>
+            <tr><td className="c">3미터 이상 도로에 접하는 길이</td><td><F id="s.roadLen" v={c["s.roadLen"]} /></td></tr>
+            <tr><td className="c">상수도시설 현황</td><td><F id="s.water" v={c["s.water"]} /></td></tr>
+            <tr><td className="c">하수도시설 현황</td><td><F id="s.sewer" v={c["s.sewer"]} /></td></tr>
+            <tr><th rowSpan={5}>② 건축물<br />현황</th><td className="c">구조안전</td><td><F id="s.structSafe" v={c["s.structSafe"]} /></td></tr>
+            <tr><td className="c">소방상 지장 유무</td><td><F id="s.fire" v={c["s.fire"]} /></td></tr>
+            <tr><td className="c">위생상 지장 유무</td><td><F id="s.hyg" v={c["s.hyg"]} /></td></tr>
+            <tr><td className="c">피난상 지장 유무</td><td><F id="s.evac" v={c["s.evac"]} /></td></tr>
+            <tr><td className="c">도시계획상 지장 유무</td><td><F id="s.plan" v={c["s.plan"] ?? (f.zones.length ? "적용 제외 구역 확인 필요" : "")} /></td></tr>
             <tr><th rowSpan={2}>주차장 현황</th><td className="c">부설주차장 추가 설치 의무가 없는 경우</td>
               <td className="small">「특정건축물 정리에 관한 특별조치법」 제7조제1항 본문 <B id="s.p71" on={!!est && !parkingObl} /><br />「특정건축물 정리에 관한 특별조치법」 제7조제2항 <B id="s.p72" /><br />「특정건축물 정리에 관한 특별조치법」 제7조제3항 <B id="s.p73" /></td></tr>
             <tr><td className="c">부설주차장 추가 설치 검토 대상</td>
