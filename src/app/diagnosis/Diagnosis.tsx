@@ -528,7 +528,7 @@ export default function Diagnosis() {
         </>)}
       </>)}
 
-      <div className="nav">
+      <div className="nav ask">
         <button className="btn line" disabled={at === 0} onClick={() => go(at - 1)}>이전</button>
         {at + 1 >= STEPS.length
           ? <button className="btn" onClick={next}>결과 보기</button>

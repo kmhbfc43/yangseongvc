@@ -527,7 +527,7 @@ export default function EasyCheck() {
         </div>
       </>)}
 
-      <div className="nav">
+      <div className="nav ask">
         <button className="btn line" disabled={at === 0} onClick={back}>이전</button>
         {step === "address" && !reg
           ? <button className="btn line" onClick={() => { setAnswered((s) => new Set(s).add("address")); next(); }}>주소 없이 계속</button>
