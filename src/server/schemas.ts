@@ -1,4 +1,4 @@
-import { STRUCTURES, type StructureKey } from "@/domain/stdValueTables";
+import { ADJUST_KEYS, STRUCTURES, USAGE_KEYS, type AdjustKey, type StructureKey, type UsageKey } from "@/domain/stdValueTables";
 import { normalizePhone } from "@/phone";
 import { z } from "zod";
 
@@ -71,6 +71,8 @@ export const EligibilitySchema = z.object({
 const index = z.number().positive().max(5);
 
 const structureKey = z.enum(Object.keys(STRUCTURES) as [StructureKey, ...StructureKey[]]);
+const usageKey = z.enum(USAGE_KEYS as [UsageKey, ...UsageKey[]]);
+const adjustKey = z.enum(ADJUST_KEYS as [AdjustKey, ...AdjustKey[]]);
 const builtYear = z.number().int().min(1900).max(2100);
 
 export const EstimateSchema = z.object({
@@ -91,7 +93,8 @@ export const EstimateSchema = z.object({
       mode: z.literal("computed"),
       basePrice: won.optional(),
       structure: structureKey,
-      usage: z.enum(["housing", "apartment", "commercial"]),
+      usage: usageKey,
+      adjustKeys: z.array(adjustKey).max(8).optional(),
       landPricePerSqm: won.nullable().optional(),
       builtYear: builtYear.nullable().optional(),
       adjustment: index.optional(),
@@ -112,6 +115,7 @@ export const EstimateSchema = z.object({
         smallTestArea: area.nullable().optional(),
         structure: structureKey.optional(),
         builtYear: builtYear.nullable().optional(),
+        usage: usageKey.optional(),
         overrides: z.object({ structure: index.optional(), residual: z.number().positive().max(1).optional() }).optional(),
       }),
     )

@@ -9,7 +9,7 @@ import { emptyStd, newViolation, SURVEY_STEPS, type FormState, type Kind, type S
 import { KIND_LABEL, TYPE_LABEL, VERDICT_TEXT, ZONE_HAS_EXCEPTION, ZONE_LABEL } from "./labels";
 import { ItemStd, itemStdPayload, StdEditor, stdPayload } from "./StdValueEditor";
 import { printOnlySheet, SurveySheet } from "./CaseDocuments";
-import { structureFromRegister } from "@/domain/stdValueTables";
+import { detachedAdjustFor, structureFromRegister, usageFromRegister } from "@/domain/stdValueTables";
 import { isDemoClient } from "@/demo/flag";
 
 /* ───────────────────────── types & labels ───────────────────────── */
@@ -238,7 +238,8 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
     setStd((x) => ({
       ...x,
       structure: x.structure || (structureFromRegister(p.forms.structure) ?? ""),
-      usage: x.usage || (/근린생활/.test(p.forms.mainPurpose ?? "") ? "commercial" : ""),
+      // 대장 용도로 용도지수 행 (농가주택 → 전업농어가주택, 근린생활시설 → 근생). 주택은 기본값과 같아 비워 둠
+      usage: x.usage || ((u) => (u && u !== "housing" ? u : ""))(usageFromRegister(p.forms.mainPurpose)),
       landPrice: x.landPrice || (p.estimateHints.landPricePerSqm != null ? String(Math.round(p.estimateHints.landPricePerSqm)) : ""),
       builtYear: x.builtYear || yr,
     }));
@@ -254,6 +255,9 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
   const addedTotal = violationAreas.reduce((s, v) => s + v.a, 0);
   const addedResi = violationAreas.filter((v) => v.residential).reduce((s, v) => s + v.a, 0);
   const totalAfter = (n(legalTotal) || 0) + addedTotal;
+  // 별표 8: 단독주택 1구 연면적 85㎡ 이하 감산 (위반 부분까지 합친 지금 넓이)
+  const adjKey = buildingType === "detached" && n(legalTotal) > 0 ? detachedAdjustFor(totalAfter) : null;
+  const suggestAdjust = adjKey ? { key: adjKey, why: `단독주택 연면적 ${totalAfter.toLocaleString("ko-KR")}㎡${addedTotal > 0 ? ` (대장 ${n(legalTotal).toLocaleString("ko-KR")} + 위반 ${addedTotal.toLocaleString("ko-KR")})` : ""}` } : null;
   const resiAfter = (n(legalResi) || 0) + addedResi;
   const unitAfter = (u: Unit) => (n(u.legal) || 0) + violationAreas.filter((v) => v.unit === u.unit).reduce((s, v) => s + v.a, 0);
 
@@ -639,7 +643,8 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
             {stdMode === "computed" ? (
               <>
                 <p className="small muted" style={{ margin: "10px 0 6px" }}>건축물대장·공시지가로 채운 값입니다. 내용(텍스트)을 바꾸면 지수가 표에서 다시 정해지고, 오른쪽 칸에 지수를 넣으면 그 값이 우선합니다. 위반 부분마다 구조·연도가 다르면 「위반 내용」에서 따로 고르세요.</p>
-                <StdEditor std={std} setStd={setStd} asOfDate={asOfDate} usageFallback="housing" registerStructure={lookup?.prefill.forms.structure ?? null} />
+                <StdEditor std={std} setStd={setStd} asOfDate={asOfDate} usageFallback="housing" registerStructure={lookup?.prefill.forms.structure ?? null}
+                  registerPurpose={lookup?.prefill.forms.mainPurpose ?? null} suggestAdjust={suggestAdjust} />
               </>
             ) : stdMode === "official" ? (
               <div className="grid2" style={{ marginTop: 12 }}>

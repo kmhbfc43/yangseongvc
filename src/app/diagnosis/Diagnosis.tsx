@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { checkEligibility, estimateCase, stdValuePerSqm, locationIndex, residualRate, structureFromRegister, STRUCTURES, USAGES, type StructureKey } from "@/domain";
+import { checkEligibility, estimateCase, stdValuePerSqm, locationIndex, residualRate, structureFromRegister, usageFromRegister, STRUCTURES, USAGES, type StructureKey, type UsageKey } from "@/domain";
 import type { ExclusionZone } from "@/domain/eligibility";
 import { api } from "../_components/api";
 import ApplyForm from "../_components/ApplyForm";
@@ -114,10 +114,15 @@ function Cards<T extends string>({ value, onChange, options, pictos }: { value: 
 
 /* ───────────────── 계산 (건축사 계산기와 같은 엔진) ───────────────── */
 const KST_YEAR = () => Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+/** 용도지수 행: 근생은 근린생활시설, 주택은 대장 용도로 (농가주택 → 전업농어가주택 0.87) */
+function usageOf(w: W): UsageKey {
+  if (w.building === "ngs_building") return "commercial";
+  return usageFromRegister(w.mainPurpose) === "farm_house" ? "farm_house" : "housing";
+}
 function buildingIdx(w: W) {
   const age = w.builtYear > 0 ? Math.max(0, KST_YEAR() - w.builtYear) : 0;
   return {
-    structure: String(STRUCTURES[w.structure].index), usage: String(USAGES[w.building === "ngs_building" ? "commercial" : "housing"].index),
+    structure: String(STRUCTURES[w.structure].index), usage: String(USAGES[usageOf(w)].index),
     location: String(w.landPrice > 0 ? locationIndex(w.landPrice).index : 1), residual: String(residualRate(w.structure, age)),
   };
 }
@@ -154,7 +159,7 @@ function compute(w: W) {
   const estimate = engineItems.length ? {
     asOfDate: kst,
     stdValue: w.stdMode === "official" && w.official > 0 ? { mode: "official" as const, perSqm: Math.round(w.official) }
-      : { mode: "computed" as const, structure: w.structure, usage: w.building === "ngs_building" ? "commercial" as const : "housing" as const,
+      : { mode: "computed" as const, structure: w.structure, usage: usageOf(w),
           landPricePerSqm: w.landPrice > 0 ? Math.round(w.landPrice) : null, builtYear: w.builtYear > 0 ? w.builtYear : null },
     items: engineItems,
     penalty: { isResidential: true, areaForSmallTest: type === "multi_unit" ? null : r2(total) },
@@ -169,15 +174,15 @@ function compute(w: W) {
     legalTotal: String(w.legalTotal || ""), legalResi: String(w.allResidential ? w.legalTotal || "" : w.legalResi || ""),
     units: type === "multi_unit" ? [{ unit: "우리 세대", legal: String(w.unitLegal || "") }] : [],
     violations: items.map((x, i) => ({ id: x.id, label: `${i + 1}. ${V_LABEL[x.type]}`, kind: kindOf(x), area: String(x.area), residential: true, createsFloorArea: ADDS_FLOOR(x.type), previouslyPenalized: penalizedOf(x), unit: type === "multi_unit" ? "우리 세대" : "",
-      structure: x.structure !== "same" ? x.structure as StructureKey : "", builtYear: x.year ? String(x.year) : "", ov: { structure: "", residual: "" } })),
+      structure: x.structure !== "same" ? x.structure as StructureKey : "", builtYear: x.year ? String(x.year) : "", ov: { structure: "", residual: "" }, usage: "" })),
     zones: w.zones.map((z) => ({ zone: z, note: "", exceptionApplies: false })),
     nfHousing: nf, nfSince: w.nfSince, detachedMax: "", road: w.road === "ok" ? "4" : w.road === "narrow" ? "2.5" : "",
     landRight: w.landRight, unpaid: w.unpaid, unpaidAmount: w.unpaidAmount ? String(w.unpaidAmount) : "",
     priorCount: String(w.priorCount), priorPaid: String(w.priorPaid), unitIncrease: w.items.some((x) => x.type === "split_units"), asOfDate: "",
     stdMode: w.stdMode === "official" && w.official > 0 ? "official" : "computed", official: w.official ? String(w.official) : "", officialYear: "",
     idx: buildingIdx(w),
-    std: { structure: w.structure, usage: w.building === "ngs_building" ? "commercial" : "housing", landPrice: w.landPrice > 0 ? String(Math.round(w.landPrice)) : "",
-           builtYear: w.builtYear > 0 ? String(w.builtYear) : "", adjustment: "", ov: { structure: "", usage: "", location: "", residual: "" } },
+    std: { structure: w.structure, usage: usageOf(w), landPrice: w.landPrice > 0 ? String(Math.round(w.landPrice)) : "",
+           builtYear: w.builtYear > 0 ? String(w.builtYear) : "", adjustment: "", adjKeys: [], ov: { structure: "", usage: "", location: "", residual: "" } },
     confirmed: {},
     ordinanceRate: "", smallReduction: "", aggravation: "", requiredSlots: "", costPerSlot: "",
   };
@@ -516,7 +521,7 @@ export default function Diagnosis() {
           <p className="help" style={{ margin: "18px 0 8px" }}>땅의 ㎡당 개별공시지가{w.landPriceYear ? ` (${w.landPriceYear}년 공시)` : ""} — 위치지수를 정합니다</p>
           <Knob value={w.landPrice} onChange={(v) => set({ landPrice: v })} max={30_000_000} step={10_000} unit="원/㎡" chips={[1_000_000, 3_000_000, 5_000_000, 8_000_000]} big={(v) => `${manwon(v)} · 위치지수 ${locationIndex(v).index}`} />
           {(() => {
-            const sv = stdValuePerSqm({ mode: "computed", structure: w.structure, usage: w.building === "ngs_building" ? "commercial" : "housing", landPricePerSqm: w.landPrice || null, builtYear: w.builtYear || null },
+            const sv = stdValuePerSqm({ mode: "computed", structure: w.structure, usage: usageOf(w), landPricePerSqm: w.landPrice || null, builtYear: w.builtYear || null },
               new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()));
             return <div className="note info" style={{ marginTop: 14 }}>건물 1㎡당 시가표준액 약 <strong>{won(sv.perSqm)}</strong><div className="small muted" style={{ marginTop: 4 }}>{sv.line.formula}</div></div>;
           })()}

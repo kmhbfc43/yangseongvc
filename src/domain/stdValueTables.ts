@@ -2,11 +2,11 @@
  * 건축물 시가표준액 지수표 (오피스텔 외 건축물)
  * 시가표준액(㎡당) = 건물신축가격기준액 × 구조지수 × 용도지수 × 위치지수 × 경과연수별 잔가율 × 가감산율, 천원 미만 절사
  *
- * 출처: 지방세 시가표준액 조사·산정 기준 (행정안전부 훈령 제417호, 2025.12.29) 제19조, 별표 4·5·6·7.
+ * 출처: 지방세 시가표준액 조사·산정 기준 (행정안전부 훈령 제417호, 2025.12.29) 제19조, 별표 4·5·6·7·8.
  * ⚠️ 원문 PDF의 표가 펼쳐진 텍스트로만 확인되어 구조지수 값과 묶음은 건축사가 원문과 대조해야 함
  *    (LEGAL_REVIEW D7). 값을 바꿀 때는 이 파일만 고치면 됨.
  */
-export const STD_TABLE_SOURCE = "지방세 시가표준액 조사·산정 기준(행안부 훈령 제417호, 2025.12.29) 별표 4~7";
+export const STD_TABLE_SOURCE = "지방세 시가표준액 조사·산정 기준(행안부 훈령 제417호, 2025.12.29) 별표 4~8";
 
 export type StructureKey =
   | "log" | "timber_frame" | "src" | "rc" | "rahmen_stone_pc" | "steel" | "brick" | "reinforced"
@@ -34,13 +34,78 @@ export const STRUCTURES: Record<StructureKey, { label: string; index: number; li
 };
 export const FINAL_RESIDUAL = 0.1;
 
-/** 별표 5 용도지수 (이 플랫폼에서 쓰는 것만) */
-export type UsageKey = "housing" | "apartment" | "commercial";
-export const USAGES: Record<UsageKey, { label: string; index: number }> = {
-  housing: { label: "주거용(단독·다가구·다세대·연립)", index: 0.91 },
-  apartment: { label: "아파트", index: 1.0 },
-  commercial: { label: "근린생활시설(판매·영업·사무)", index: 1.12 },
+/** 건물신축가격기준액 유형 (주거용·상업용·공업용·농수산용 — 유형마다 기준액이 다름) */
+export type UsageGroup = "residential" | "commercial" | "industrial" | "agricultural";
+export const USAGE_GROUP_LABEL: Record<UsageGroup, string> = { residential: "주거용", commercial: "상업용", industrial: "공업용", agricultural: "농수산용" };
+
+/**
+ * 별표 5 용도지수 — 특정건축물(주택·근생)과 그 위반 부분에 나올 만한 행만.
+ * key는 저장된 사건과 호환되도록 유지 (housing·apartment·commercial은 예전부터 있던 값)
+ */
+export type UsageKey =
+  | "housing" | "farm_house" | "apartment"
+  | "commercial" | "workshop"
+  | "warehouse"
+  | "farm_storage" | "cold_storage" | "livestock" | "crop" | "rural_shelter";
+export const USAGES: Record<UsageKey, { label: string; index: number; group: UsageGroup; row: string; note?: string }> = {
+  housing: { label: "주택 (단독·다중·다가구·다세대·연립·도시형 생활주택·기숙사)", index: 0.91, group: "residential", row: "Ⅰ-2·3·4·6" },
+  farm_house: { label: "전업농어가주택·광산주택 등 기타 주거용", index: 0.87, group: "residential", row: "Ⅰ-5",
+    note: "농어업을 전업으로 하는 집만 해당합니다. 겸업이거나 농가가 아니면 주택(0.91)으로 고르세요." },
+  apartment: { label: "아파트", index: 1.0, group: "residential", row: "Ⅰ-1" },
+  commercial: { label: "근린생활시설 (상점·음식점·사무실·의원·이용원 등)", index: 1.12, group: "commercial", row: "Ⅱ-3·20·22·30" },
+  workshop: { label: "제조업소·수리점 (바닥면적 합계 500㎡ 미만)", index: 0.95, group: "industrial", row: "Ⅲ-4" },
+  warehouse: { label: "창고 (주거용·사무실용·냉동냉장·전업농어가 창고 제외)", index: 0.8, group: "industrial", row: "Ⅲ-7",
+    note: "집에 딸려 집 물건을 두는 창고는 주거용(주택 지수)으로 봅니다." },
+  farm_storage: { label: "전업농어가 창고", index: 0.49, group: "agricultural", row: "Ⅳ-6" },
+  cold_storage: { label: "저온저장고", index: 0.74, group: "agricultural", row: "Ⅳ-7" },
+  livestock: { label: "축사·가축시설 (양계·양돈·퇴비장·가축용 창고 등)", index: 0.37, group: "agricultural", row: "Ⅳ-2" },
+  crop: { label: "작물재배사·온실·건조장 등 식물 관련 시설", index: 0.37, group: "agricultural", row: "Ⅳ-5" },
+  rural_shelter: { label: "농촌체류형 쉼터", index: 0.85, group: "agricultural", row: "Ⅳ-8" },
 };
+export const USAGE_KEYS = Object.keys(USAGES) as UsageKey[];
+
+/** 건축물대장 주용도·기타용도 → 용도지수 행. 모르면 null (건물 유형 기준값 사용) */
+export function usageFromRegister(main: string | null | undefined, etc?: string | null): UsageKey | null {
+  const s = `${main ?? ""} ${etc ?? ""}`.replace(/\s/g, "");
+  if (!s) return null;
+  if (/농가주택|농어가주택|어가주택|광산주택/.test(s)) return "farm_house";
+  if (/아파트/.test(s)) return "apartment";
+  if (/주택|기숙사/.test(s)) return "housing";
+  if (/근린생활/.test(s)) return /제조업소|수리점/.test(s) ? "workshop" : "commercial";
+  if (/저온저장/.test(s)) return "cold_storage";
+  if (/축사|양계|양돈|돈사|우사|계사|가축/.test(s)) return "livestock";
+  if (/재배사|온실|버섯|건조장/.test(s)) return "crop";
+  if (/농촌체류형쉼터/.test(s)) return "rural_shelter";
+  if (/창고/.test(s)) return /농/.test(s) ? "farm_storage" : "warehouse";
+  return null;
+}
+
+/**
+ * 별표 8 가감산율 중 특정건축물에 나올 만한 항목. 둘 이상이면 증감률을 더해 적용 (1 − 0.05 − 0.10 = 0.85).
+ * ⚠️ 적용 제외 조건이 따로 붙은 항목이 있어 건축사가 원문 대조 (LEGAL_REVIEW D9)
+ */
+export type AdjustKey = "detached_le60" | "detached_le85" | "steel_light_wall" | "container_le30" | "open_wall_25" | "open_wall_50" | "open_wall_75" | "garage";
+export const ADJUSTMENTS: Record<AdjustKey, { label: string; rate: number; note?: string }> = {
+  detached_le60: { label: "단독주택 1구 연면적 60㎡ 이하", rate: -0.05, note: "다가구주택은 제외될 수 있습니다." },
+  detached_le85: { label: "단독주택 1구 연면적 60㎡ 초과 85㎡ 이하", rate: -0.03, note: "다가구주택은 제외될 수 있습니다." },
+  steel_light_wall: { label: "철골조인데 벽이 조립식패널·칼라강판·시멘트블록·슬레이트", rate: -0.1 },
+  container_le30: { label: "연면적 30㎡ 이하 컨테이너 가설건축물", rate: -0.2 },
+  open_wall_25: { label: "무벽 농수산용 건물 (벽 없는 면적 1/4 이상 2/4 미만)", rate: -0.2 },
+  open_wall_50: { label: "무벽 농수산용 건물 (벽 없는 면적 2/4 이상 3/4 미만)", rate: -0.3 },
+  open_wall_75: { label: "무벽 농수산용 건물 (벽 없는 면적 3/4 이상)", rate: -0.4 },
+  garage: { label: "주택의 차고", rate: -0.45, note: "주택과 다른 용도가 섞인 건물의 주택 외 차고에는 적용하지 않습니다." },
+};
+export const ADJUST_KEYS = Object.keys(ADJUSTMENTS) as AdjustKey[];
+/** 고른 가감 항목 → 가감산율 (증감률 합산, 0.1 미만으로 내려가지 않게) */
+export function adjustmentRate(keys: readonly AdjustKey[]): number {
+  const r = 1 + keys.reduce((s, k) => s + (ADJUSTMENTS[k]?.rate ?? 0), 0);
+  return Math.max(0.1, Math.round(r * 100) / 100);
+}
+/** 단독주택 1구 연면적으로 감산 항목 제안 */
+export function detachedAdjustFor(area: number | null | undefined): AdjustKey | null {
+  if (area == null || !(area > 0)) return null;
+  return area <= 60 ? "detached_le60" : area <= 85 ? "detached_le85" : null;
+}
 
 /** 별표 6 위치지수: 건물 부속토지 ㎡당 개별공시지가 (천원) — [이하 상한, 지수] */
 export const LOCATION_BRACKETS: [number, number][] = [

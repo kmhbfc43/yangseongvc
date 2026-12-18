@@ -1,5 +1,5 @@
 import { RULES, RULES_VERSION, type ViolationRateKey } from "./rules";
-import { locationIndex, residualRate, STD_TABLE_SOURCE, STRUCTURES, USAGES, type StructureKey, type UsageKey } from "./stdValueTables";
+import { ADJUSTMENTS, locationIndex, residualRate, STD_TABLE_SOURCE, STRUCTURES, USAGE_GROUP_LABEL, USAGES, type AdjustKey, type StructureKey, type UsageGroup, type UsageKey } from "./stdValueTables";
 
 /* ────────────────────────────── helpers ────────────────────────────── */
 
@@ -50,6 +50,8 @@ export type StdValueInput =
       /** 신축(또는 증축) 연도. 없으면 경과연수 0 */
       builtYear?: number | null;
       adjustment?: number;
+      /** 가감산율의 근거 항목 (별표 8) — 화면·서류 표시용, 계산은 adjustment */
+      adjustKeys?: AdjustKey[];
       /** 건축사가 직접 고친 지수 (표 값 대신 사용) */
       overrides?: IndexOverrides;
     };
@@ -62,8 +64,8 @@ export interface StdFactor { key: "base" | "structure" | "usage" | "location" | 
 export interface StdBreakdown { year: number; base: number; factors: StdFactor[]; perSqm: number; age: number; warnings: string[] }
 
 /** 기준일에 맞는 신축가격기준액 연도·금액 */
-export function basePriceFor(asOfDate?: string | null): { year: number; base: number; note: string | null } {
-  const table = RULES.newBuildBasePriceResidentialByYear.value;
+export function basePriceFor(asOfDate?: string | null, group: UsageGroup = "residential"): { year: number; base: number; note: string | null } {
+  const table = RULES.newBuildBasePriceByGroupYear.value[group];
   const latestYear = Math.max(...Object.keys(table).map(Number));
   let year = asOfDate ? stdValueYearFor(asOfDate) : latestYear;
   let note: string | null = null;
@@ -74,7 +76,7 @@ export function basePriceFor(asOfDate?: string | null): { year: number; base: nu
 /** 지수표 계산의 요소별 내역 (구조·용도·위치·연도·가감). 표 값에 직접 입력 지수를 덮어씀 */
 export function stdBreakdown(p: {
   base: number; year: number; structure: StructureKey; usage: UsageKey; landPricePerSqm?: number | null;
-  builtYear?: number | null; adjustment?: number; overrides?: IndexOverrides; label?: string;
+  builtYear?: number | null; adjustment?: number; adjustKeys?: readonly AdjustKey[]; overrides?: IndexOverrides; label?: string;
 }): StdBreakdown {
   const warnings: string[] = [];
   const label = p.label ?? "건물";
@@ -94,10 +96,13 @@ export function stdBreakdown(p: {
     f("usage", "용도", ut.label, ut.index, ov.usage),
     f("location", "위치", loc ? `개별공시지가 ${Math.round(p.landPricePerSqm!).toLocaleString("ko-KR")}원/㎡ (${loc.bracket})` : "공시지가 없음", loc?.index ?? 1, ov.location),
     f("residual", "연도", p.builtYear ? `${p.builtYear}년 · ${age}년 경과 (내용연수 ${st.life}년, 매년 ${(st.rate * 100).toFixed(2)}%)` : "지은 해 모름", rr, ov.residual),
-    f("adjustment", "가감", adj === 1 ? "가감산 없음" : "가감산율 적용", adj),
+    f("adjustment", "가감", adj === 1 ? "가감산 없음" : p.adjustKeys?.length
+      ? p.adjustKeys.map((k) => `${ADJUSTMENTS[k].label} ${ADJUSTMENTS[k].rate > 0 ? "+" : ""}${Math.round(ADJUSTMENTS[k].rate * 100)}%`).join(", ")
+      : "가감산율 직접 입력", adj),
   ];
   const perSqm = Math.max(1000, floorTo(factors.reduce((x, y) => x * y.index, p.base), 1000));
-  return { year: p.year, base: p.base, factors: [{ key: "base", name: "기준액", text: `${p.year}년 건물신축가격기준액`, index: p.base, table: p.base, overridden: false }, ...factors], perSqm, age, warnings };
+  const g = USAGE_GROUP_LABEL[ut.group];
+  return { year: p.year, base: p.base, factors: [{ key: "base", name: "기준액", text: `${p.year}년 ${g} 건물신축가격기준액`, index: p.base, table: p.base, overridden: false }, ...factors], perSqm, age, warnings };
 }
 
 /**
@@ -111,9 +116,9 @@ export function stdValueYearFor(asOfDate: string): number {
 }
 
 /** 지수표 계산 한 번 (건물 전체 또는 위반 항목 하나) */
-function computedPerSqm(base: number, year: number, s: StructureKey, u: UsageKey, landPrice: number | null | undefined, builtYear: number | null | undefined, adj: number, label: string, overrides?: IndexOverrides) {
-  const b = stdBreakdown({ base, year, structure: s, usage: u, landPricePerSqm: landPrice, builtYear, adjustment: adj, overrides, label });
-  const part = (x: StdFactor) => `${x.name} ${x.index}${x.overridden ? "(직접 수정)" : x.key === "structure" || x.key === "location" || x.key === "residual" ? `(${x.text})` : ""}`;
+function computedPerSqm(base: number, year: number, s: StructureKey, u: UsageKey, landPrice: number | null | undefined, builtYear: number | null | undefined, adj: number, label: string, overrides?: IndexOverrides, adjustKeys?: readonly AdjustKey[]) {
+  const b = stdBreakdown({ base, year, structure: s, usage: u, landPricePerSqm: landPrice, builtYear, adjustment: adj, adjustKeys, overrides, label });
+  const part = (x: StdFactor) => `${x.name} ${x.index}${x.overridden ? "(직접 수정)" : x.key === "structure" || x.key === "location" || x.key === "residual" || x.key === "usage" || (x.key === "adjustment" && adjustKeys?.length) ? `(${x.text})` : ""}`;
   const fs = b.factors.slice(1).filter((x) => x.key !== "adjustment" || x.index !== 1);
   return {
     perSqm: b.perSqm, warnings: b.warnings,
@@ -159,10 +164,11 @@ export function stdValuePerSqm(
   let base = i.basePrice;
   if (i.mode === "computed") {
     if (base == null) {
-      if (table[year] == null) { warnings.push(`${year}년 건물신축가격기준액이 아직 등록되지 않아 ${latestYear}년 값으로 계산했습니다.`); year = latestYear; }
-      base = table[year]!;
+      const b = basePriceFor(asOfDate ?? null, USAGES[i.usage].group);
+      if (b.note) warnings.push(b.note);
+      year = b.year; base = b.base;
     }
-    const c = computedPerSqm(base, year, i.structure, i.usage, i.landPricePerSqm, i.builtYear, i.adjustment ?? 1, "건물", i.overrides);
+    const c = computedPerSqm(base, year, i.structure, i.usage, i.landPricePerSqm, i.builtYear, i.adjustment ?? 1, "건물", i.overrides, i.adjustKeys);
     return { perSqm: c.perSqm, estimated: true, valueYear: i.basePrice == null ? year : null, warnings: [...warnings, ...c.warnings], line: c.line };
   }
   if (base == null) {
@@ -212,6 +218,8 @@ export interface ViolationItem {
   /** 지수표 계산(mode "computed")에서 이 위반 부분의 구조·지은 해 (없으면 건물 값) */
   structure?: StructureKey;
   builtYear?: number | null;
+  /** 이 위반 부분의 용도가 건물과 다를 때 (예: 주택 마당의 무허가 창고) — 용도지수·기준액 유형이 바뀜 */
+  usage?: UsageKey;
   /** 이 항목만 직접 고친 구조·연도(잔가율) 지수 */
   overrides?: Pick<IndexOverrides, "structure" | "residual">;
   /** 계산 중 채움: 이 항목에 적용한 1㎡당 시가표준액 */
@@ -473,15 +481,18 @@ export function estimateCase(i: CaseEstimateInput) {
     const v = i.stdValue;
     items = i.items.map((it) => {
       const own = it.overrides && (it.overrides.structure != null || it.overrides.residual != null);
-      if (!it.structure && it.builtYear == null && !own) return { ...it, perSqm: sv.perSqm };
+      if (!it.structure && it.builtYear == null && !it.usage && !own) return { ...it, perSqm: sv.perSqm };
       // 항목의 구조·연도가 건물과 다르면 건물의 구조·연도 직접 수정값은 쓰지 않음 (용도·위치는 공통)
       const bo = v.overrides ?? {};
       const ov: IndexOverrides = {
-        usage: bo.usage, location: bo.location,
+        usage: it.usage && it.usage !== v.usage ? undefined : bo.usage, location: bo.location,
         structure: it.overrides?.structure ?? (it.structure ? undefined : bo.structure),
         residual: it.overrides?.residual ?? (it.structure || it.builtYear != null ? undefined : bo.residual),
       };
-      const one = stdValuePerSqm({ ...v, structure: it.structure ?? v.structure, builtYear: it.builtYear ?? v.builtYear, overrides: ov }, i.asOfDate);
+      // 용도가 다른 항목은 건물의 기준액(직접 입력)을 쓰지 않고 그 유형의 기준액으로
+      const ownUsage = it.usage && it.usage !== v.usage;
+      // 건물의 가감(예: 단독주택 면적 감산)은 다른 용도의 부분(창고 등)에는 적용하지 않음
+      const one = stdValuePerSqm({ ...v, ...(ownUsage ? { basePrice: undefined, adjustment: undefined, adjustKeys: undefined } : {}), structure: it.structure ?? v.structure, usage: it.usage ?? v.usage, builtYear: it.builtYear ?? v.builtYear, overrides: ov }, i.asOfDate);
       const line = { ...one.line, label: `1㎡당 시가표준액 — ${it.label}` };
       itemStd.push({ id: it.id, label: it.label, perSqm: one.perSqm, line });
       sv.warnings.push(...one.warnings.filter((w) => !sv.warnings.includes(w)).map((w) => w.replace("건물:", `${it.label}:`)));

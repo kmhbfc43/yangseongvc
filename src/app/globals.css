@@ -557,6 +557,15 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .sv-item .grid2 { margin: 0; }
 .sv-item-line { margin: 6px 0 4px; font-size: 13.5px; color: var(--text); line-height: 1.55; }
 .sv-more summary { font-size: 13px; color: var(--muted); cursor: pointer; }
+.sv-text small.sv-note { color: var(--warn); }
+.sv-adj summary { font-size: 13.5px; color: var(--ink); cursor: pointer; }
+.sv-adj[open] summary { margin-bottom: 6px; }
+.sv-check { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; padding: 4px 0; font-size: 13.5px; line-height: 1.45; cursor: pointer; }
+.sv-check input { width: auto; margin-top: 3px; }
+.sv-check b { font-variant-numeric: tabular-nums; color: var(--ink); }
+.sv-check small { display: inline; }
+.sv-suggest { margin: 0 0 6px; padding: 6px 8px; background: var(--brand-soft); border-radius: 6px; font-size: 13px; }
+.sv-item .grid2 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 
 /* ── 현장조사 단계 ── */
 .sv-steps { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; scroll-margin-top: 80px; }

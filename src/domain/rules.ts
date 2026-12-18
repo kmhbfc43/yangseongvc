@@ -140,6 +140,18 @@ export const RULES = {
     status: "official",
     note: "새 연도 고시가 나오면 여기에 추가. 엔진은 공식값 직접 입력을 우선함",
   } as Rule<Record<number, number>>,
+  /** 유형별 건물신축가격기준액 (용도지수 표의 Ⅰ~Ⅳ 구분과 같음) */
+  newBuildBasePriceByGroupYear: {
+    value: {
+      residential: { 2025: 840_000, 2026: 860_000 },
+      commercial: { 2025: 830_000, 2026: 860_000 },
+      industrial: { 2025: 820_000, 2026: 840_000 },
+      agricultural: { 2025: 630_000, 2026: 640_000 },
+    } as Record<"residential" | "commercial" | "industrial" | "agricultural", Record<number, number>>,
+    source: "연도별 건축물 시가표준액 조사·산정기준 (유형별 건물신축가격기준액)",
+    status: "official",
+    note: "2026년: 주거용·상업용 860,000 / 공업용 840,000 / 농수산용 640,000원/㎡. 새 연도 고시가 나오면 네 줄 모두 추가",
+  } as Rule<Record<"residential" | "commercial" | "industrial" | "agricultural", Record<number, number>>>,
   stdValueYearSwitchMonth: {
     value: 6,
     source: "건축사 검토(2026.12.10, B6): 2027년 5월까지는 2026년 시가표준액, 2027년 6월부터는 2027년 시가표준액",

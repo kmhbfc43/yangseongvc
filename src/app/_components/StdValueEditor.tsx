@@ -5,7 +5,7 @@
  * 오른쪽 칸에 지수를 직접 넣으면 그 값이 우선합니다. 비우면 다시 표 값.
  */
 import { basePriceFor, stdBreakdown, type IndexOverrides, type StdBreakdown } from "@/domain/fees";
-import { STRUCTURES, USAGES, type StructureKey, type UsageKey } from "@/domain/stdValueTables";
+import { ADJUST_KEYS, ADJUSTMENTS, adjustmentRate, STRUCTURES, USAGE_GROUP_LABEL, USAGE_KEYS, USAGES, type AdjustKey, type StructureKey, type UsageGroup, type UsageKey } from "@/domain/stdValueTables";
 import type { StdForm, Violation } from "./selfCheckForm";
 
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
@@ -13,7 +13,20 @@ const pos = (s: string) => { const x = num(s); return Number.isFinite(x) && x > 
 const year = (s: string) => { const x = Math.round(num(s)); return x >= 1900 && x <= 2100 ? x : null; };
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const STRUCT_KEYS = Object.keys(STRUCTURES) as StructureKey[];
-const USAGE_KEYS = Object.keys(USAGES) as UsageKey[];
+const GROUPS = Object.keys(USAGE_GROUP_LABEL) as UsageGroup[];
+const pct = (r: number) => `${r > 0 ? "+" : "−"}${Math.round(Math.abs(r) * 100)}%`;
+
+/** 용도 고르기: 주거용·상업용·공업용·농수산용 묶음, 훈령 별표 5 행 번호와 지수 */
+function UsageOptions() {
+  return <>{GROUPS.map((g) => (
+    <optgroup key={g} label={USAGE_GROUP_LABEL[g]}>
+      {USAGE_KEYS.filter((k) => USAGES[k].group === g).map((k) => <option key={k} value={k}>{USAGES[k].label} · {USAGES[k].index}</option>)}
+    </optgroup>
+  ))}</>;
+}
+
+/** 가감산율: 직접 넣은 값이 있으면 그 값, 없으면 고른 별표 8 항목의 합 */
+export const stdAdjustment = (std: StdForm): number | undefined => pos(std.adjustment) ?? (std.adjKeys.length ? adjustmentRate(std.adjKeys) : undefined);
 
 /** 구조를 모르면 철근콘크리트조로 계산 (화면에 표시) */
 export const stdStructure = (std: StdForm): StructureKey => std.structure || "rc";
@@ -28,7 +41,8 @@ export function stdOverrides(std: StdForm): IndexOverrides | undefined {
 /** 계산 엔진에 넘길 건물 전체 입력 (mode "computed") */
 export function stdPayload(std: StdForm, usageFallback: UsageKey) {
   const ov = stdOverrides(std);
-  const adj = pos(std.adjustment);
+  const adj = stdAdjustment(std);
+  const keys = pos(std.adjustment) == null && std.adjKeys.length ? std.adjKeys : null;
   return {
     mode: "computed" as const,
     structure: stdStructure(std),
@@ -36,6 +50,7 @@ export function stdPayload(std: StdForm, usageFallback: UsageKey) {
     landPricePerSqm: pos(std.landPrice) != null ? Math.round(pos(std.landPrice)!) : null,
     builtYear: year(std.builtYear),
     ...(adj != null && adj !== 1 ? { adjustment: adj } : {}),
+    ...(keys ? { adjustKeys: keys } : {}),
     ...(ov ? { overrides: ov } : {}),
   };
 }
@@ -48,22 +63,26 @@ export function itemStdPayload(v: Violation) {
   return {
     ...(v.structure ? { structure: v.structure } : {}),
     ...(year(v.builtYear) != null ? { builtYear: year(v.builtYear) } : {}),
+    ...(v.usage ? { usage: v.usage } : {}),
     ...(Object.keys(ov).length ? { overrides: ov } : {}),
   };
 }
 
 /** 화면 미리보기용 계산 (서버와 같은 함수) */
 export function liveBreakdown(std: StdForm, usageFallback: UsageKey, asOfDate: string, item?: Violation): StdBreakdown {
-  const { base, year: y } = basePriceFor(asOfDate || null);
   const p = stdPayload(std, usageFallback);
-  if (!item) return stdBreakdown({ base, year: y, ...p });
+  if (!item) { const { base, year: y } = basePriceFor(asOfDate || null, USAGES[p.usage].group); return stdBreakdown({ base, year: y, ...p }); }
   const it = itemStdPayload(item);
   const bo = p.overrides ?? {};
+  const usage = it.usage ?? p.usage;
+  const { base, year: y } = basePriceFor(asOfDate || null, USAGES[usage].group);
   return stdBreakdown({
-    base, year: y, structure: it.structure ?? p.structure, usage: p.usage, landPricePerSqm: p.landPricePerSqm,
-    builtYear: it.builtYear ?? p.builtYear, adjustment: p.adjustment,
+    base, year: y, structure: it.structure ?? p.structure, usage, landPricePerSqm: p.landPricePerSqm,
+    // 용도가 다른 부분에는 건물의 가감을 적용하지 않음 (서버와 같게)
+    ...(it.usage && it.usage !== p.usage ? {} : { adjustment: p.adjustment, adjustKeys: p.adjustKeys }),
+    builtYear: it.builtYear ?? p.builtYear,
     overrides: {
-      usage: bo.usage, location: bo.location,
+      usage: it.usage && it.usage !== p.usage ? undefined : bo.usage, location: bo.location,
       structure: it.overrides?.structure ?? (it.structure ? undefined : bo.structure),
       residual: it.overrides?.residual ?? (it.structure || it.builtYear != null ? undefined : bo.residual),
     },
@@ -72,7 +91,7 @@ export function liveBreakdown(std: StdForm, usageFallback: UsageKey, asOfDate: s
 }
 
 /** 항목에 건물과 다른 구조·연도·지수가 있는지 */
-export const itemHasOwn = (v: Violation) => !!(v.structure || v.builtYear.trim() || v.ov.structure.trim() || v.ov.residual.trim());
+export const itemHasOwn = (v: Violation) => !!(v.structure || v.usage || v.builtYear.trim() || v.ov.structure.trim() || v.ov.residual.trim());
 
 function IndexCell({ table, value, onChange, max, label }: { table: number; value: string; onChange: (v: string) => void; max?: number; label: string }) {
   const over = pos(value) != null && pos(value) !== table;
@@ -87,8 +106,12 @@ function IndexCell({ table, value, onChange, max, label }: { table: number; valu
 }
 
 /** 건물 전체: 기준액 · 구조 · 용도 · 위치 · 연도 · 가감 */
-export function StdEditor({ std, setStd, asOfDate, usageFallback, registerStructure }: {
+export function StdEditor({ std, setStd, asOfDate, usageFallback, registerStructure, registerPurpose, suggestAdjust }: {
   std: StdForm; setStd: (s: StdForm) => void; asOfDate: string; usageFallback: UsageKey; registerStructure?: string | null;
+  /** 건축물대장 주용도 (용도 칸 아래에 보여 줌) */
+  registerPurpose?: string | null;
+  /** 건물 정보로 해당할 수 있는 가감 항목 (예: 단독주택 연면적 72㎡ → 60~85㎡ 감산) */
+  suggestAdjust?: { key: AdjustKey; why: string } | null;
 }) {
   const b = liveBreakdown(std, usageFallback, asOfDate);
   const f = Object.fromEntries(b.factors.map((x) => [x.key, x]));
@@ -99,7 +122,7 @@ export function StdEditor({ std, setStd, asOfDate, usageFallback, registerStruct
       <div className="sv-head"><span>항목</span><span>내용</span><span>표 지수 · 직접 수정</span></div>
       <div className="sv-row">
         <span className="sv-name">기준액</span>
-        <span className="sv-text">{b.year}년 건물신축가격기준액</span>
+        <span className="sv-text">{f.base!.text}</span>
         <span className="sv-idx"><strong>{won(b.base)}/㎡</strong></span>
       </div>
       <div className="sv-row">
@@ -118,8 +141,10 @@ export function StdEditor({ std, setStd, asOfDate, usageFallback, registerStruct
         <span className="sv-text">
           <select value={std.usage} onChange={(e) => set({ usage: e.target.value as UsageKey | "" })} aria-label="용도">
             <option value="">{USAGES[usageFallback].label} (건물 유형 기준)</option>
-            {USAGE_KEYS.map((k) => <option key={k} value={k}>{USAGES[k].label} · {USAGES[k].index}</option>)}
+            <UsageOptions />
           </select>
+          <small>별표 5 {USAGES[stdUsage(std, usageFallback)].row}{registerPurpose ? ` · 건축물대장: ${registerPurpose}` : ""}</small>
+          {USAGES[stdUsage(std, usageFallback)].note && <small className="sv-note">{USAGES[stdUsage(std, usageFallback)].note}</small>}
         </span>
         <IndexCell label="용도" table={f.usage!.table} value={std.ov.usage} onChange={setOv("usage")} />
       </div>
@@ -143,8 +168,23 @@ export function StdEditor({ std, setStd, asOfDate, usageFallback, registerStruct
       </div>
       <div className="sv-row">
         <span className="sv-name">가감</span>
-        <span className="sv-text"><small>훈령의 가감산 특례에 해당하면 오른쪽에 가감산율을 넣으세요</small></span>
-        <IndexCell label="가감산율" table={1} value={std.adjustment} onChange={(v) => set({ adjustment: v })} />
+        <span className="sv-text">
+          <details className="sv-adj" open={std.adjKeys.length > 0 || !!suggestAdjust}>
+            <summary>{std.adjKeys.length ? std.adjKeys.map((k) => `${ADJUSTMENTS[k].label} ${pct(ADJUSTMENTS[k].rate)}`).join(", ") : "해당 없음 — 별표 8 가감 항목 보기"}</summary>
+            {suggestAdjust && !std.adjKeys.includes(suggestAdjust.key) && (
+              <p className="sv-suggest">{suggestAdjust.why} → <button type="button" className="btn link small" onClick={() => set({ adjKeys: [...std.adjKeys, suggestAdjust.key] })}>{ADJUSTMENTS[suggestAdjust.key].label} {pct(ADJUSTMENTS[suggestAdjust.key].rate)} 적용</button></p>
+            )}
+            {ADJUST_KEYS.map((k) => (
+              <label key={k} className="sv-check">
+                <input type="checkbox" checked={std.adjKeys.includes(k)}
+                  onChange={(e) => set({ adjKeys: e.target.checked ? [...std.adjKeys, k] : std.adjKeys.filter((x) => x !== k) })} />
+                <span>{ADJUSTMENTS[k].label} <b>{pct(ADJUSTMENTS[k].rate)}</b>{ADJUSTMENTS[k].note && <small> {ADJUSTMENTS[k].note}</small>}</span>
+              </label>
+            ))}
+            <small>둘 이상이면 증감률을 더합니다. 목록에 없는 가산·감산은 오른쪽 칸에 가감산율을 직접 넣으세요.</small>
+          </details>
+        </span>
+        <IndexCell label="가감산율" table={std.adjKeys.length ? adjustmentRate(std.adjKeys) : 1} value={std.adjustment} onChange={(v) => set({ adjustment: v })} />
       </div>
       <div className="sv-total">
         <span>1㎡당 시가표준액</span><strong>{won(b.perSqm)}</strong>
@@ -163,6 +203,7 @@ export function ItemStd({ v, std, usageFallback, asOfDate, onChange }: {
   const area = Math.max(0, num(v.area) || 0);
   const s = b.factors.find((x) => x.key === "structure")!;
   const r = b.factors.find((x) => x.key === "residual")!;
+  const u = b.factors.find((x) => x.key === "usage")!;
   return (
     <div className="sv-item">
       <div className="grid2">
@@ -172,13 +213,19 @@ export function ItemStd({ v, std, usageFallback, asOfDate, onChange }: {
             {STRUCT_KEYS.map((k) => <option key={k} value={k}>{STRUCTURES[k].label} · {STRUCTURES[k].index}</option>)}
           </select>
         </label>
+        <label className="f"><span>이 부분 용도</span>
+          <select value={v.usage} onChange={(e) => onChange({ usage: e.target.value as UsageKey | "" })}>
+            <option value="">건물과 같음 ({USAGES[stdUsage(std, usageFallback)].label})</option>
+            <UsageOptions />
+          </select>
+        </label>
         <label className="f"><span>이 부분 지은(증축) 연도</span>
           <input type="number" inputMode="numeric" min={1900} max={2100} value={v.builtYear} placeholder={std.builtYear ? `건물과 같음 (${std.builtYear})` : "예: 2019"}
             onChange={(e) => onChange({ builtYear: e.target.value })} />
         </label>
       </div>
       <p className="sv-item-line">
-        구조 {s.index}{s.overridden ? "*" : ""} ({s.text}) · 잔가율 {r.index}{r.overridden ? "*" : ""} ({r.text})
+        구조 {s.index}{s.overridden ? "*" : ""} ({s.text}){v.usage ? <> · 용도 {u.index} ({u.text}, 기준액 {won(b.base)})</> : null} · 잔가율 {r.index}{r.overridden ? "*" : ""} ({r.text})
         <br /><strong>㎡당 {won(b.perSqm)}</strong>{area > 0 && <> × {area.toLocaleString("ko-KR")}㎡ = <strong>{won(b.perSqm * area)}</strong></>}
       </p>
       <details className="sv-more">

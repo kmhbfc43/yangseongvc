@@ -5,7 +5,7 @@ import { josa } from "@/josa";
  * 기존 엔진(checkEligibility, estimateCase)에 대표값을 넣어 판단하고, 금액은 '범위'로 돌려줍니다.
  * 상세 계산기와 같은 규칙을 쓰므로 두 화면의 결론이 어긋나지 않습니다.
  */
-import type { StructureKey } from "./stdValueTables";
+import { usageFromRegister, type StructureKey } from "./stdValueTables";
 import { checkEligibility, type BuildingType, type EligibilityInput } from "./eligibility";
 import { estimateCase, penaltyPerRound, stdValuePerSqm, type CaseEstimateInput, type ViolationItem } from "./fees";
 
@@ -125,7 +125,7 @@ function estimateFor(a: EasyAnswers, area: number, small: boolean, paidRounds: n
     // 주소로 공시지가를 불러왔으면 지수표로 (위반 부분은 2023년에 지은 것으로 보아 가장 높게),
     // 아니면 상세 계산기의 기본값과 같은 추정 (구조·용도·위치 지수 1, 잔가율 0.8)
     stdValue: a.std?.landPricePerSqm
-      ? { mode: "computed", structure: a.std.structure ?? "rc", usage: a.building === "ngs_building" ? "commercial" : "housing", landPricePerSqm: a.std.landPricePerSqm, builtYear: 2023 }
+      ? { mode: "computed", structure: a.std.structure ?? "rc", usage: a.building === "ngs_building" ? "commercial" : usageFromRegister(a.register?.mainPurpose) === "farm_house" ? "farm_house" : "housing", landPricePerSqm: a.std.landPricePerSqm, builtYear: 2023 }
       : { mode: "estimated", structureIndex: 1, usageIndex: 1, locationIndex: 1, residualRate: 0.8 },
     items: items(a, area, small ? 55 : null, paidRounds, rate),
     penalty: { isResidential: true, areaForSmallTest: small ? 55 : null, otherItemsQualifyForReduction: false },

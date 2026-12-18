@@ -86,7 +86,8 @@ export function classifyPurpose(main: string | null, etc: string | null): { type
   const s = `${main ?? ""} ${etc ?? ""}`;
   if (/다세대/.test(s)) return { type: "multi_unit" };
   if (/다가구/.test(s)) return { type: "multi_household" };
-  if (/단독주택/.test(s)) return { type: "detached" };
+  // 건축법 시행령 별표 1: 단독주택에는 단독주택·다중주택·다가구주택·공관이 있고, 대장에 「농가주택」 등으로 적힌 집도 단독주택
+  if (/단독주택|다중주택|농가주택|농어가주택|전원주택|공관/.test(s)) return { type: "detached" };
   if (/아파트|연립/.test(s)) return { type: null, hint: `주용도 '${main}' — 공동주택 중 다세대주택만 대상 (제3조 제1항 제1호)` };
   if (/근린생활/.test(s))
     return { type: null, hint: `주용도 '${main}' — 근생 허가 후 주택으로 사용했다면 제3조 제1항 제3호 대상 여부 확인 (실제 사용 형태로 유형 선택)` };

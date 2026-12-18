@@ -70,12 +70,13 @@ export function SurveySheet({ form, eligibility, estimate, meta, loading, seal }
             const per = b ? b.perSqm : estimate?.stdValue.perSqm ?? 0;
             const st = b?.factors.find((x) => x.key === "structure");
             const rr = b?.factors.find((x) => x.key === "residual");
+            const us = v.usage ? b?.factors.find((x) => x.key === "usage") : null;
             return (
               <tr key={v.id}>
                 <td>{v.label.trim() || `위반 ${i + 1}`}</td>
                 <td>{KIND_LABEL[v.kind].replace(/ \(.*\)$/, "")}</td>
                 <td className="num">{area(v.a)}</td>
-                <td>{st && rr ? <>{st.text} {st.index}{st.overridden ? "*" : ""}<br /><span className="small muted">{rr.text.split(" (")[0]} · 잔가율 {rr.index}{rr.overridden ? "*" : ""}</span></> : "-"}{itemHasOwn(v) ? <span className="pill">항목별</span> : null}</td>
+                <td>{st && rr ? <>{st.text} {st.index}{st.overridden ? "*" : ""}<br /><span className="small muted">{rr.text.split(" (")[0]} · 잔가율 {rr.index}{rr.overridden ? "*" : ""}{us ? ` · 용도 ${us.text} ${us.index}` : ""}</span></> : "-"}{itemHasOwn(v) ? <span className="pill">항목별</span> : null}</td>
                 <td className="num">{won(per)}</td>
                 <td className="num">{won(per * v.a)}</td>
               </tr>

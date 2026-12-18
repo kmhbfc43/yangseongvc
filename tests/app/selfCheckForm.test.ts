@@ -7,15 +7,15 @@ const form: FormState = {
   v: 1, buildingType: "multi_unit", completed: "yes", legalTotal: "180", legalResi: "180",
   units: [{ unit: "201호", legal: "58" }, { unit: "202호", legal: "60" }],
   violations: [
-    { id: "v1", label: "베란다 확장", kind: "unpermitted", area: "12.5", residential: true, createsFloorArea: true, previouslyPenalized: false, unit: "201호", structure: "", builtYear: "", ov: { structure: "", residual: "" } },
-    { id: "v2", label: "옥상 창고", kind: "unreported", area: "6", residential: false, createsFloorArea: true, previouslyPenalized: true, unit: "", structure: "panel", builtYear: "2019", ov: { structure: "", residual: "0.5" } },
+    { id: "v1", label: "베란다 확장", kind: "unpermitted", area: "12.5", residential: true, createsFloorArea: true, previouslyPenalized: false, unit: "201호", structure: "", builtYear: "", ov: { structure: "", residual: "" }, usage: "" },
+    { id: "v2", label: "옥상 창고", kind: "unreported", area: "6", residential: false, createsFloorArea: true, previouslyPenalized: true, unit: "", structure: "panel", builtYear: "2019", ov: { structure: "", residual: "0.5" }, usage: "" },
   ],
   zones: [{ zone: "greenbelt", note: "개발제한구역", exceptionApplies: true }],
   nfHousing: false, nfSince: "unknown", detachedMax: "", road: "4", landRight: "owned",
   unpaid: "no", unpaidAmount: "", priorCount: "2", priorPaid: "1200000", unitIncrease: false, asOfDate: "2027-03-02",
   stdMode: "official", official: "905000", officialYear: "2026",
   idx: { structure: "1", usage: "1", location: "1", residual: "0.8" },
-  std: { structure: "rc", usage: "housing", landPrice: "5200000", builtYear: "2002", adjustment: "", ov: { structure: "", usage: "", location: "1.3", residual: "" } },
+  std: { structure: "rc", usage: "housing", landPrice: "5200000", builtYear: "2002", adjustment: "", adjKeys: [], ov: { structure: "", usage: "", location: "1.3", residual: "" } },
   confirmed: { building: "2026-12-17T09:00:00.000Z" },
   ordinanceRate: "", smallReduction: "50", aggravation: "", requiredSlots: "", costPerSlot: "",
 };

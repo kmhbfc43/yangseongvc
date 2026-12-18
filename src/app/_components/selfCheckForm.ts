@@ -4,7 +4,7 @@
  * the server always recomputes from the eligibility/estimate inputs.
  */
 import type { BuildingType, ExclusionZone } from "@/domain/eligibility";
-import { STRUCTURES, USAGES, type StructureKey, type UsageKey } from "@/domain/stdValueTables";
+import { ADJUST_KEYS, STRUCTURES, USAGES, type AdjustKey, type StructureKey, type UsageKey } from "@/domain/stdValueTables";
 
 export type YNU = "yes" | "no" | "unknown";
 export type Kind = "unpermitted" | "bcr_excess" | "far_excess" | "unreported" | "other";
@@ -14,13 +14,17 @@ export interface Violation {
   id: string; label: string; kind: Kind; area: string; residential: boolean; createsFloorArea: boolean; previouslyPenalized: boolean; unit: string;
   /** 지수표 계산: 이 부분의 구조·증축 연도 (비우면 건물과 같음), 직접 고친 지수 */
   structure: StructureKey | ""; builtYear: string; ov: { structure: string; residual: string };
+  /** 이 부분 용도가 건물과 다를 때 (예: 마당의 무허가 창고). 비우면 건물과 같음 */
+  usage: UsageKey | "";
 }
 /** 지수표 계산 입력: 건물 전체 (텍스트 항목) + 직접 고친 지수 */
 export interface StdForm {
   structure: StructureKey | ""; usage: UsageKey | ""; landPrice: string; builtYear: string; adjustment: string;
+  /** 고른 별표 8 가감 항목 (adjustment가 비어 있으면 이 항목들로 가감산율 계산) */
+  adjKeys: AdjustKey[];
   ov: { structure: string; usage: string; location: string; residual: string };
 }
-export const emptyStd = (): StdForm => ({ structure: "", usage: "", landPrice: "", builtYear: "", adjustment: "", ov: { structure: "", usage: "", location: "", residual: "" } });
+export const emptyStd = (): StdForm => ({ structure: "", usage: "", landPrice: "", builtYear: "", adjustment: "", adjKeys: [], ov: { structure: "", usage: "", location: "", residual: "" } });
 /** 건축사 현장조사 단계 (단계마다 「확인」 시각을 남김) */
 export const SURVEY_STEPS = [
   { key: "building", title: "건축물" },
@@ -54,7 +58,7 @@ export interface FormState {
 let seq = 0;
 export const newViolation = (residential = true): Violation => ({
   id: `v${++seq}`, label: "", kind: "unpermitted", area: "", residential, createsFloorArea: true, previouslyPenalized: false, unit: "",
-  structure: "", builtYear: "", ov: { structure: "", residual: "" },
+  structure: "", builtYear: "", ov: { structure: "", residual: "" }, usage: "",
 });
 const STRUCT_KEYS = Object.keys(STRUCTURES) as StructureKey[];
 const USAGE_KEYS = Object.keys(USAGES) as UsageKey[];
@@ -84,7 +88,8 @@ export function parseForm(raw: unknown): FormState | null {
           const vo = (v.ov ?? {}) as Record<string, unknown>;
           return { ...newViolation(), label: str(v.label).slice(0, 100), kind: oneOf(v.kind, KINDS, "unpermitted"), area: str(v.area),
                    residential: v.residential !== false, createsFloorArea: v.createsFloorArea !== false, previouslyPenalized: bool(v.previouslyPenalized), unit: str(v.unit),
-                   structure: oneOf(v.structure, [...STRUCT_KEYS, ""] as const, ""), builtYear: str(v.builtYear), ov: { structure: str(vo.structure), residual: str(vo.residual) } };
+                   structure: oneOf(v.structure, [...STRUCT_KEYS, ""] as const, ""), builtYear: str(v.builtYear), ov: { structure: str(vo.structure), residual: str(vo.residual) },
+                   usage: oneOf(v.usage, [...USAGE_KEYS, ""] as const, "") };
         })
       : [newViolation()],
     zones: Array.isArray(r.zones) ? r.zones.slice(0, 20).filter((z) => ZONES.includes((z as ZoneRow).zone)).map((z) => ({ zone: (z as ZoneRow).zone, note: str((z as ZoneRow).note), exceptionApplies: bool((z as ZoneRow).exceptionApplies) })) : [],
@@ -108,6 +113,7 @@ function parseStd(raw: unknown): StdForm {
   return {
     structure: oneOf(d.structure, [...STRUCT_KEYS, ""] as const, ""), usage: oneOf(d.usage, [...USAGE_KEYS, ""] as const, ""),
     landPrice: str(d.landPrice), builtYear: str(d.builtYear), adjustment: str(d.adjustment),
+    adjKeys: Array.isArray(d.adjKeys) ? (d.adjKeys as unknown[]).filter((k): k is AdjustKey => ADJUST_KEYS.includes(k as AdjustKey)) : [],
     ov: { structure: str(o.structure), usage: str(o.usage), location: str(o.location), residual: str(o.residual) },
   };
 }
@@ -120,8 +126,8 @@ type EligIn = {
 type EstIn = {
   asOfDate?: string | null;
   stdValue?: { mode: "official"; perSqm: number; valueYear?: number } | { mode: "estimated"; structureIndex: number; usageIndex: number; locationIndex: number; residualRate: number }
-    | { mode: "computed"; structure: StructureKey; usage: UsageKey; landPricePerSqm?: number | null; builtYear?: number | null; adjustment?: number; overrides?: { structure?: number; usage?: number; location?: number; residual?: number } };
-  items?: { label: string; kind: Kind; areaSqm: number; previouslyPenalized: boolean; createsFloorArea: boolean; ordinanceRate?: number; structure?: StructureKey; builtYear?: number | null; overrides?: { structure?: number; residual?: number } }[];
+    | { mode: "computed"; structure: StructureKey; usage: UsageKey; landPricePerSqm?: number | null; builtYear?: number | null; adjustment?: number; adjustKeys?: AdjustKey[]; overrides?: { structure?: number; usage?: number; location?: number; residual?: number } };
+  items?: { label: string; kind: Kind; areaSqm: number; previouslyPenalized: boolean; createsFloorArea: boolean; ordinanceRate?: number; structure?: StructureKey; builtYear?: number | null; usage?: UsageKey; overrides?: { structure?: number; residual?: number } }[];
   penalty?: { smallResidentialReduction?: number; aggravation?: number };
   fine?: { priorPenaltyCount: number; priorPenaltyPaid: number };
   parking?: { unitIncreasingMajorRepair: boolean; requiredSlots?: number; costPerSlot?: number | null };
@@ -147,7 +153,7 @@ export function formFromInputs(e: EligIn | null | undefined, s: EstIn | null | u
     units: (e?.unitExclusiveAreas ?? []).map((u) => ({ unit: u.unit, legal: String(u.area) })),
     violations: items.length
       ? items.map((x) => ({ ...newViolation(), label: x.label, kind: x.kind, area: String(x.areaSqm), createsFloorArea: x.createsFloorArea, previouslyPenalized: x.previouslyPenalized,
-          structure: x.structure ?? "", builtYear: x.builtYear != null ? String(x.builtYear) : "", ov: { structure: x.overrides?.structure != null ? String(x.overrides.structure) : "", residual: x.overrides?.residual != null ? String(x.overrides.residual) : "" } }))
+          structure: x.structure ?? "", builtYear: x.builtYear != null ? String(x.builtYear) : "", ov: { structure: x.overrides?.structure != null ? String(x.overrides.structure) : "", residual: x.overrides?.residual != null ? String(x.overrides.residual) : "" }, usage: x.usage ?? "" }))
       : [newViolation()],
     zones: (e?.zones ?? []).map((z) => ({ zone: z.zone, note: "", exceptionApplies: !!z.exceptionApplies })),
     nfHousing: !!e?.neighborhoodFacilityUsedAsHousing, nfSince: e?.usedAsHousingSinceCutoff ?? "unknown",
@@ -164,7 +170,9 @@ export function formFromInputs(e: EligIn | null | undefined, s: EstIn | null | u
       : { structure: "1", usage: "1", location: "1", residual: "0.8" },
     std: std?.mode === "computed"
       ? { structure: std.structure, usage: std.usage, landPrice: std.landPricePerSqm != null ? String(std.landPricePerSqm) : "", builtYear: std.builtYear != null ? String(std.builtYear) : "",
-          adjustment: std.adjustment != null && std.adjustment !== 1 ? String(std.adjustment) : "",
+          adjKeys: std.adjustKeys ?? [],
+          // 가감 항목으로 정해진 값이면 숫자 칸은 비워 둠 (항목을 바꾸면 다시 계산되도록)
+          adjustment: std.adjustment != null && std.adjustment !== 1 && !std.adjustKeys?.length ? String(std.adjustment) : "",
           ov: { structure: std.overrides?.structure != null ? String(std.overrides.structure) : "", usage: std.overrides?.usage != null ? String(std.overrides.usage) : "",
                 location: std.overrides?.location != null ? String(std.overrides.location) : "", residual: std.overrides?.residual != null ? String(std.overrides.residual) : "" } }
       : emptyStd(),
