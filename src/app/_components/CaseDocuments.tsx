@@ -6,7 +6,7 @@
  */
 import { useState } from "react";
 import type { EligibilityResult } from "@/domain/eligibility";
-import type { CaseEstimate } from "@/domain/fees";
+import { STD_FACTOR_BASIS, type CaseEstimate, type Line } from "@/domain/fees";
 import { STRUCTURES } from "@/domain/stdValueTables";
 import { KIND_LABEL, TYPE_LABEL, VERDICT_TEXT, ZONE_LABEL } from "./labels";
 import { SURVEY_STEPS, type FormState } from "./selfCheckForm";
@@ -94,11 +94,11 @@ export function SurveySheet({ form, eligibility, estimate, meta, loading, seal }
             <tbody>
               {bb.factors.map((f) => (
                 <tr key={f.key}>
-                  <td>{f.name}</td><td>{f.text}{f.overridden ? ` (표 ${f.table} → 직접 수정)` : ""}</td>
+                  <td>{f.name}</td><td>{f.text}{f.overridden ? ` (표 ${f.table} → 직접 수정)` : ""}<div className="small muted">{STD_FACTOR_BASIS[f.key]}</div></td>
                   <td className="num">{f.key === "base" ? `${f.index.toLocaleString("ko-KR")}원` : f.index}</td>
                 </tr>
               ))}
-              <tr><td colSpan={2}><strong>1㎡당 시가표준액</strong> <span className="small muted">(곱한 값, 천원 미만 절사)</span></td><td className="num"><strong>{won(bb.perSqm)}</strong></td></tr>
+              <tr><td colSpan={2}><strong>1㎡당 시가표준액</strong> <span className="small muted">(곱한 값, 천원 미만 절사 — 훈령 제417호 제19조 제1항)</span></td><td className="num"><strong>{won(bb.perSqm)}</strong></td></tr>
             </tbody>
           </table>
         </>
@@ -131,15 +131,33 @@ export function SurveySheet({ form, eligibility, estimate, meta, loading, seal }
   );
 }
 
+/** 예상 부담금: 줄마다 산정식과 근거를 함께 (결과서 인쇄용) */
 function Money({ estimate: est }: { estimate: CaseEstimate }) {
+  const Row = ({ l, strong }: { l: Line; strong?: boolean }) => (
+    <tr>
+      <td>{strong ? <strong>{l.label}</strong> : l.label}
+        <div className="small">{l.formula}</div>
+        <div className="small muted">근거: {l.basis}</div>
+      </td>
+      <td className="num">{won(l.amount)}</td>
+    </tr>
+  );
+  const Head = ({ t, v }: { t: string; v?: number }) => (
+    <tr className="sheet-group"><td><strong>{t}</strong></td><td className="num">{v != null ? <strong>{won(v)}</strong> : null}</td></tr>
+  );
   return (
     <table className="t sheet-t">
       <tbody>
-        <tr><td>이행강제금 1회분</td><td className="num">{won(est.penaltyPerRound.total)}</td></tr>
-        <tr><td>과태료 (1회분 × 5{est.fine.breakdown.priorPaidDeducted > 0 ? ` − 기납부 ${won(est.fine.breakdown.priorPaidDeducted)}` : ""})</td><td className="num">{won(est.fine.total)}</td></tr>
-        <tr><td>취득세·지방교육세·농특세</td><td className="num">{won(est.tax.total)}</td></tr>
-        <tr><td>부설주차장</td><td className="num">{est.parking.obligated ? won(est.parking.cost) : "해당 없음"}</td></tr>
-        <tr><td><strong>합계</strong></td><td className="num"><strong>{won(est.total)}</strong></td></tr>
+        <Head t="이행강제금 1회분 (건축법 제80조)" v={est.penaltyPerRound.total} />
+        {est.penaltyPerRound.items.flatMap((it) => it.lines.map((l, k) => <Row key={`${it.item.id}-${k}`} l={l} />))}
+        <Head t="과태료 (특정건축물법 제9조)" v={est.fine.total} />
+        {est.fine.lines.map((l, k) => <Row key={`f${k}`} l={l} />)}
+        <Head t="취득세·지방교육세·농어촌특별세" v={est.tax.total} />
+        {est.tax.lines.map((l, k) => <Row key={`t${k}`} l={l} />)}
+        <Head t="부설주차장 (특정건축물법 제7조)" v={est.parking.cost} />
+        {est.parking.lines.map((l, k) => <Row key={`p${k}`} l={l} />)}
+        {est.unpaidPenalties > 0 && <Head t="체납 이행강제금 (제6조 제1항 제4호)" v={est.unpaidPenalties} />}
+        <tr><td><strong>합계</strong> <span className="small muted">과태료 + 취득세 등{est.parking.cost ? " + 주차장" : ""}{est.unpaidPenalties ? " + 체납" : ""}</span></td><td className="num"><strong>{won(est.total)}</strong></td></tr>
       </tbody>
     </table>
   );

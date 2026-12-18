@@ -183,3 +183,41 @@ describe("건축물대장과 답이 다를 때 (QA 2026-12-17)", () => {
     expect(r.verdict).toBe("likely");
   });
 });
+
+describe("늘린 부분 구조 (2026-12-18: 이행강제금 산정 시 구조 선택)", () => {
+  const withAddr = { ...base, std: { structure: "rc" as const, landPricePerSqm: 3_000_000 } };
+  it("판넬로 지었으면 콘크리트로 본 것보다 금액이 낮다 (주소 있음 — 지수표 계산)", () => {
+    const rc = easyCheck({ ...withAddr, partStructure: "same" }, AS_OF);
+    const panel = easyCheck({ ...withAddr, partStructure: "panel" }, AS_OF);
+    expect(panel.cost!.total.high).toBeLessThan(rc.cost!.total.high);
+    // 산정식 화면에 쓰는 계산 결과: 위반 부분 자기 ㎡당 시가표준액 줄이 있고 구조지수 근거가 붙음
+    const est = panel.engine.result!;
+    const line = est.stdValue.items[0]!.line;
+    expect(line.formula).toMatch(/구조 0\.55\(조립식패널조/);
+    expect(line.factors!.find((f) => f.name === "구조지수")!.basis).toMatch(/별표 4/);
+    expect(panel.basis).toMatchObject({ structure: "panel", fromAddress: true, area: { low: 10, high: 20, mid: 15 } });
+  });
+  it("주소 없이도 고른 구조의 구조지수로 계산하고, 모르면 건물과 같음(1.0)", () => {
+    const unknown = easyCheck({ ...base, partStructure: "unknown" }, AS_OF);
+    const block = easyCheck({ ...base, partStructure: "block" }, AS_OF);
+    expect(unknown.engine.result!.stdValue.line.formula).toMatch(/구조 1 /);
+    expect(block.engine.result!.stdValue.line.formula).toMatch(/구조 0\.6 /);
+    expect(block.cost!.total.high).toBeLessThan(unknown.cost!.total.high);
+  });
+  it("넓이가 안 늘어나는 위반(방 쪼개기)은 구조를 쓰지 않는다", () => {
+    const r = easyCheck({ ...base, violations: ["split_units"], partStructure: "panel" }, AS_OF);
+    expect(r.engine.result!.stdValue.line.formula).toMatch(/구조 1 /);
+    expect(r.basis!.floor).toBe(false);
+  });
+});
+
+describe("산정식 줄 (fees)", () => {
+  it("취득세 산정식은 과세표준 금액과 내역을 괄호로 묶는다", () => {
+    const r = easyCheck({ ...base, std: { structure: "rc", landPricePerSqm: 3_000_000 }, partStructure: "panel" }, AS_OF);
+    const t = r.engine.result!.tax.lines;
+    if (t[0]!.label === "취득세") {
+      expect(t[0]!.formula).toMatch(/^과세표준 [\d,]+원 \(= .+\) × 2\.8%$/);
+      expect(t[0]!.basis).toMatch(/제10조의4/);
+    } else expect(t[0]!.formula).toMatch(/과세표준 [\d,]+원 \(= .+\) ≤ 50만원/);
+  });
+});

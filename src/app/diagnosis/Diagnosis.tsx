@@ -9,6 +9,7 @@ import ParcelMap from "../_components/ParcelMap";
 import { Picto, type PictoName } from "../_components/Pictos";
 import { PrintHead, ResultShare, shareLink, shareText } from "../_components/ResultShare";
 import { LedgerAfter, SHORT_VIOLATION } from "../_components/Ledger";
+import CalcBasis from "../_components/CalcBasis";
 import { cleanAddressQuery } from "@/addressQuery";
 import { EASY_HANDOFF_KEY, easyToDiagnosis, type EasyHandoff } from "@/domain/easyToDiagnosis";
 import type { FormState, Kind, LandRight } from "../_components/selfCheckForm";
@@ -18,8 +19,8 @@ type Building = "villa" | "multi_household" | "detached" | "ngs_building";
 type VType = "rooftop" | "balcony" | "piloti" | "whole_building" | "split_units" | "ngs_housing";
 type Permit = "permit" | "report" | "unknown";
 type YNU = "yes" | "no" | "unknown";
-/** 위반 부분 구조: 건물과 같음 또는 따로 */
-type ItemStruct = "same" | "panel" | "light_steel" | "brick" | "steel";
+/** 위반 부분 구조: 건물과 같음 또는 별표 4의 구조 하나 */
+type ItemStruct = "same" | StructureKey;
 interface Item { id: string; type: VType; area: number; permit: Permit; penalized: boolean; structure: ItemStruct; year: number }
 interface W {
   parcel: Record<string, string | null> | null; roadAddr: string; jibunAddr: string; mainPurpose: string | null;
@@ -70,11 +71,39 @@ const manwon = (n: number) => (n >= 10000 ? `${Math.round(n / 10000).toLocaleStr
 let seq = 0;
 // 옥탑은 판넬로 짓는 경우가 많아 판넬을 기본으로, 나머지는 건물과 같은 구조. 지은 해 모르면 2023년(가장 높게 계산)
 const newItem = (type: VType): Item => ({ id: `i${Date.now()}${++seq}`, type, area: type === "balcony" ? 5 : 15, permit: "unknown", penalized: false, structure: type === "rooftop" ? "panel" : "same", year: 2023 });
-const ITEM_STRUCT: [ItemStruct, string][] = [["same", "건물과 같음"], ["panel", "샌드위치 판넬"], ["light_steel", "경량철골"], ["brick", "벽돌·블록"], ["steel", "철골"]];
+const ITEM_STRUCT: [ItemStruct, string][] = [["same", "건물과 같음"], ["panel", "샌드위치 판넬"], ["light_steel", "경량철골"], ["steel", "철골"], ["brick", "벽돌"], ["block", "시멘트 블록"], ["wood", "목조"]];
 const MAIN_STRUCT: [StructureKey, string, string][] = [
   ["rc", "철근콘크리트", "대부분의 빌라·다가구"], ["brick", "벽돌(연와조)", "오래된 단독·다가구"], ["cement_brick", "시멘트벽돌", ""],
   ["steel", "철골", ""], ["light_steel", "경량철골", ""], ["block", "블록", ""], ["panel", "샌드위치 판넬", ""], ["wood", "목조", ""],
 ];
+const ALL_STRUCT = Object.keys(STRUCTURES) as StructureKey[];
+
+/**
+ * 구조 고르기: 자주 쓰는 구조는 버튼, 나머지(철골철근콘크리트·보강블록·통나무 등)는 목록에서.
+ * 고른 구조와 구조지수(별표 4)를 바로 아래에 보여 줘서, 대장 구조가 버튼에 없어도 무엇으로 계산하는지 보이게 함.
+ */
+function StructPick<T extends string>({ value, onChange, chips, sameLabel }: {
+  value: T; onChange: (v: T) => void; chips: [T, string][]; sameLabel?: string;
+}) {
+  const inChips = chips.some(([k]) => k === value);
+  const key = (value === "same" ? null : value) as StructureKey | null;
+  return (
+    <>
+      <div className="toggle-row">
+        {chips.map(([k, l]) => <button key={k} type="button" className={`chip ${value === k ? "on" : ""}`} onClick={() => onChange(k)}>{l}</button>)}
+        <select className={`chip-select ${!inChips ? "on" : ""}`} aria-label="그 밖의 구조" value={inChips ? "" : value}
+          onChange={(e) => e.target.value && onChange(e.target.value as T)}>
+          <option value="">그 밖의 구조…</option>
+          {ALL_STRUCT.map((k) => <option key={k} value={k}>{STRUCTURES[k].label} ({STRUCTURES[k].index})</option>)}
+        </select>
+      </div>
+      <p className="small muted" style={{ margin: "6px 0 0" }}>
+        {key ? <>계산: <strong>{STRUCTURES[key].label}</strong> · 구조지수 {STRUCTURES[key].index} · 내용연수 {STRUCTURES[key].life}년</> : <>계산: {sameLabel ?? "건물과 같은 구조"}</>}
+        <span className="muted"> (훈령 제417호 별표 4·7)</span>
+      </p>
+    </>
+  );
+}
 
 /* ───────────────── 큰 조작부 ───────────────── */
 function Knob({ value, onChange, min = 0, max, step = 1, unit, chips, big }: {
@@ -223,7 +252,7 @@ export default function Diagnosis() {
     if (handoff?.a) {
       const seed = easyToDiagnosis(handoff);
       setW({ ...EMPTY, building: seed.building, completed: seed.completed, priorCount: seed.priorCount,
-        items: seed.items.map(({ type, area }) => ({ ...newItem(type), ...(area != null ? { area } : {}) })) });
+        items: seed.items.map(({ type, area, structure }) => ({ ...newItem(type), ...(area != null ? { area } : {}), ...(structure ? { structure } : {}) })) });
       setAt(0); setDone(false); setFromEasy(true);
       if (seed.place) void lookupPlace(seed.place.parcel, seed.place.roadAddr, seed.place.jibunAddr);
     } else {
@@ -279,11 +308,6 @@ export default function Diagnosis() {
     const e = r.estRes;
     const typeLabel = BUILDINGS.find(([k]) => k === w.building)?.[1] ?? "";
     const summary = w.items.filter((x) => x.area > 0).map((x) => `${V_LABEL[x.type]} ${x.area}㎡`).join(", ");
-    const sections = e ? [
-      ...e.penaltyPerRound.items.map((it) => [`이행강제금 1회분 — ${it.item.label}`, it.lines, it.roundAmount]),
-      ["과태료 (특정건축물법 제9조)", e.fine.lines, e.fine.total],
-      ["취득세 등", e.tax.lines, e.tax.total],
-    ] as [string, { label: string; amount: number; formula?: string }[], number][] : [];
     const costShown = e && r.eligRes.verdict !== "ineligible";
     const sendText = shareText([
       "[양성화 정밀진단 결과]",
@@ -314,30 +338,7 @@ export default function Diagnosis() {
             <p className="money">{won(e.total)}</p>
             <p className="money-sub">과태료 {won(e.fine.total)} · 취득세 등 {won(e.tax.total)}{e.parking.cost ? ` · 주차장 ${won(e.parking.cost)}` : ""}{e.unpaidPenalties ? ` · 체납 ${won(e.unpaidPenalties)}` : ""}</p>
             {e.fine.total === 0 && w.priorCount > 0 && <div className="note ok" style={{ marginTop: 10 }}>이미 낸 이행강제금이 과태료(1회분의 5배)보다 많거나 같아 <strong>과태료는 0원</strong>입니다.</div>}
-            <details className="lines" style={{ marginTop: 12 }}>
-              <summary>계산 과정 보기</summary>
-              {sections.map(([title, lines, total]) => (
-                <div key={title} className="line-group">
-                  <h3>{title} <span className="num">{won(total)}</span></h3>
-                  <table className="t"><tbody>{lines.map((l, k) => (
-                    <tr key={k}><td>{l.label}{l.formula && <div className="small muted">{l.formula}</div>}</td><td className="num">{won(l.amount)}</td></tr>
-                  ))}</tbody></table>
-                </div>
-              ))}
-              <div className="line-group">
-                <h3>1㎡당 시가표준액</h3>
-                <table className="t"><tbody>
-                  {[e.stdValue.line, ...(e.stdValue.items ?? []).map((x) => x.line)].map((l, k) => (
-                    <tr key={k}><td>{l.label}<div className="small muted">{l.formula}</div></td><td className="num">{won(l.amount)}</td></tr>
-                  ))}
-                </tbody></table>
-                {e.stdValue.estimated && <p className="small muted">지수표로 계산한 값입니다. 고지서·위택스 값이 있으면 그 값이 정확합니다.</p>}
-              </div>
-              {e.warnings.length > 0 && (<>
-                <p className="small" style={{ margin: "10px 0 4px" }}>건축사가 확인할 점</p>
-                <ul className="small muted" style={{ marginTop: 0 }}>{e.warnings.map((x, k) => <li key={k}>{x}</li>)}</ul>
-              </>)}
-            </details>
+
           </>) : r.eligRes.verdict === "ineligible" ? (
             <p className="sub" style={{ margin: 0 }}>이번 특별법 대상이 아니면 특별법의 과태료 계산은 적용되지 않습니다. 일반 건축법 절차(추인 허가, 원상복구, 이행강제금) 중 맞는 방법을 상담 때 건축사가 안내해 드립니다.</p>
           ) : <p className="sub" style={{ margin: 0 }}>위반 부분 넓이를 넣으면 금액을 계산합니다.</p>}
@@ -347,6 +348,8 @@ export default function Diagnosis() {
           </>)}
           <p className="small muted" style={{ marginTop: 12 }}>건축사 계산기와 같은 방식으로 계산한 참고 금액입니다. 최종 금액은 현장조사와 시·군·구청 고지로 정해집니다.</p>
         </section>
+
+        {e && r.eligRes.verdict !== "ineligible" && <CalcBasis est={e} />}
 
         {r.eligRes.verdict !== "ineligible" && (() => {
           const its = w.items.filter((x) => x.area > 0);
@@ -457,9 +460,8 @@ export default function Diagnosis() {
             </>)}
             {ADDS_FLOOR(x.type) && (<>
               <p className="small muted" style={{ margin: "12px 0 6px" }}>무엇으로 지었나요? (시가표준액이 달라집니다)</p>
-              <div className="toggle-row">
-                {ITEM_STRUCT.map(([k, l]) => <button key={k} type="button" className={`chip ${x.structure === k ? "on" : ""}`} onClick={() => set({ items: w.items.map((y) => y.id === x.id ? { ...y, structure: k } : y) })}>{l}</button>)}
-              </div>
+              <StructPick<ItemStruct> value={x.structure} chips={ITEM_STRUCT} onChange={(k) => set({ items: w.items.map((y) => y.id === x.id ? { ...y, structure: k } : y) })}
+                sameLabel={`건물과 같음 — ${STRUCTURES[w.structure].label} · 구조지수 ${STRUCTURES[w.structure].index}`} />
               <p className="small muted" style={{ margin: "12px 0 6px" }}>언제 지었나요? 모르면 2023년으로 두세요 (가장 높게 계산됩니다).</p>
               <Knob value={x.year} onChange={(v) => set({ items: w.items.map((y) => y.id === x.id ? { ...y, year: Math.round(v) } : y) })} min={1970} max={2023} unit="년" chips={[2005, 2010, 2015, 2020, 2023]} />
             </>)}
@@ -503,7 +505,7 @@ export default function Diagnosis() {
           {([["ok", "4m 이상"], ["narrow", "4m 미만 (좁은 골목)"], ["unknown", "모름"]] as [W["road"], string][]).map(([k, l]) => <button key={k} type="button" className={`chip ${w.road === k ? "on" : ""}`} onClick={() => set({ road: k })}>{l}</button>)}
         </div>
         <p className="help" style={{ marginTop: 18 }}>해당하는 구역이 있으면 고르세요{w.parcel ? " (토지 정보에서 찾은 것은 미리 골라 두었습니다)" : ""}</p>
-        <div className="toggle-row wrap">
+        <div className="toggle-row">
           {ZONES.map(([z, l]) => <button key={z} type="button" className={`chip ${w.zones.includes(z) ? "on" : ""}`} onClick={() => set({ zones: w.zones.includes(z) ? w.zones.filter((y) => y !== z) : [...w.zones, z] })}>{l}</button>)}
         </div>
       </>)}
@@ -513,9 +515,7 @@ export default function Diagnosis() {
         <p className="help">이행강제금·과태료·취득세가 모두 이 값으로 정해집니다. 시·군·구청과 같은 방식(건물신축가격기준액 × 구조 × 용도 × 위치 × 잔가율)으로 계산합니다.{w.parcel ? " 건축물대장과 토지 정보에서 불러온 값을 넣어 두었습니다." : ""}</p>
         {w.stdMode === "computed" ? (<>
           <p className="help" style={{ marginBottom: 8 }}>건물 구조{w.structureText ? ` — 대장: 「${w.structureText}」` : ""}</p>
-          <div className="toggle-row wrap">
-            {MAIN_STRUCT.map(([k, l]) => <button key={k} type="button" className={`chip ${w.structure === k ? "on" : ""}`} onClick={() => set({ structure: k })}>{l}</button>)}
-          </div>
+          <StructPick<StructureKey> value={w.structure} chips={MAIN_STRUCT.map(([k, l]) => [k, l] as [StructureKey, string])} onChange={(k) => set({ structure: k })} />
           <p className="help" style={{ margin: "18px 0 8px" }}>사용승인(준공) 연도</p>
           <Knob value={w.builtYear} onChange={(v) => set({ builtYear: Math.round(v) })} min={1950} max={KST_YEAR()} unit="년" chips={[1990, 2000, 2010, 2020]} />
           <p className="help" style={{ margin: "18px 0 8px" }}>땅의 ㎡당 개별공시지가{w.landPriceYear ? ` (${w.landPriceYear}년 공시)` : ""} — 위치지수를 정합니다</p>

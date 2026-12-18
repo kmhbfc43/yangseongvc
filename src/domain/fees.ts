@@ -11,7 +11,21 @@ export interface Line {
   amount: number;
   formula: string;
   basis: string;
+  /** 시가표준액 줄: 곱한 요소마다 값·설명·근거 (산정근거 표에 씀) */
+  factors?: LineFactor[];
 }
+export interface LineFactor { name: string; text: string; index: number; basis: string; overridden?: boolean }
+
+/** 시가표준액 요소별 근거 (행안부 훈령 제417호 별표·조문) */
+export const STD_FACTOR_BASIS = {
+  base: "건물신축가격기준액 (연도별 건축물 시가표준액 조사·산정기준, 행정안전부 고시)",
+  structure: "구조지수 — 훈령 제417호 별표 4",
+  usage: "용도지수 — 훈령 제417호 별표 5",
+  location: "위치지수 — 훈령 제417호 별표 6 (개별공시지가 구간)",
+  residual: "경과연수별 잔가율 — 훈령 제417호 별표 7 (증축 부분은 증축연도를 신축연도로, 제20조 제3항)",
+  adjustment: "가감산율 — 훈령 제417호 별표 8",
+  rounding: "1㎡당 금액 천원 미만 절사 — 훈령 제417호 제19조 제1항",
+} as const;
 
 /* ─────────────────────── 1) 1㎡당 시가표준액 ─────────────────────── */
 
@@ -35,6 +49,8 @@ export type StdValueInput =
       locationIndex: number;
       residualRate: number; // 경과연수별 잔가율
       adjustment?: number; // 가감산율
+      /** 산정근거 표에 보일 지수별 설명 (없으면 "직접 입력·가정값") */
+      notes?: { structure?: string; usage?: string; location?: string; residual?: string };
     }
   | {
       /**
@@ -120,6 +136,11 @@ function computedPerSqm(base: number, year: number, s: StructureKey, u: UsageKey
   const b = stdBreakdown({ base, year, structure: s, usage: u, landPricePerSqm: landPrice, builtYear, adjustment: adj, adjustKeys, overrides, label });
   const part = (x: StdFactor) => `${x.name} ${x.index}${x.overridden ? "(직접 수정)" : x.key === "structure" || x.key === "location" || x.key === "residual" || x.key === "usage" || (x.key === "adjustment" && adjustKeys?.length) ? `(${x.text})` : ""}`;
   const fs = b.factors.slice(1).filter((x) => x.key !== "adjustment" || x.index !== 1);
+  const factors: LineFactor[] = b.factors.map((x) => ({
+    name: x.key === "base" ? "건물신축가격기준액" : x.key === "residual" ? "잔가율" : x.key === "adjustment" ? "가감산율" : `${x.name}지수`,
+    text: x.key === "base" ? `${x.text} ${won(x.index)}/㎡` : x.text,
+    index: x.index, basis: STD_FACTOR_BASIS[x.key], ...(x.overridden ? { overridden: true } : {}),
+  }));
   return {
     perSqm: b.perSqm, warnings: b.warnings,
     line: {
@@ -127,6 +148,7 @@ function computedPerSqm(base: number, year: number, s: StructureKey, u: UsageKey
       amount: b.perSqm,
       formula: `${base.toLocaleString()} × ${fs.map(part).join(" × ")} (천원 미만 절사)`,
       basis: STD_TABLE_SOURCE,
+      factors,
     } as Line,
   };
 }
@@ -192,6 +214,14 @@ export function stdValuePerSqm(
       amount: perSqm,
       formula: `${base.toLocaleString()} × 구조 ${i.structureIndex} × 용도 ${i.usageIndex} × 위치 ${i.locationIndex} × 잔가율 ${i.residualRate} × 가감 ${adj} (천원 미만 절사)`,
       basis: `${RULES.newBuildBasePriceResidentialByYear.source}; ${RULES.stdValueYearSwitchMonth.source}`,
+      factors: [
+        { name: "건물신축가격기준액", text: `${year}년 주거용 ${won(base)}/㎡`, index: base, basis: STD_FACTOR_BASIS.base },
+        { name: "구조지수", text: i.notes?.structure ?? "직접 입력·가정값", index: i.structureIndex, basis: STD_FACTOR_BASIS.structure },
+        { name: "용도지수", text: i.notes?.usage ?? "직접 입력·가정값", index: i.usageIndex, basis: STD_FACTOR_BASIS.usage },
+        { name: "위치지수", text: i.notes?.location ?? "직접 입력·가정값", index: i.locationIndex, basis: STD_FACTOR_BASIS.location },
+        { name: "잔가율", text: i.notes?.residual ?? "직접 입력·가정값", index: i.residualRate, basis: STD_FACTOR_BASIS.residual },
+        ...(adj !== 1 ? [{ name: "가감산율", text: "직접 입력", index: adj, basis: STD_FACTOR_BASIS.adjustment }] : []),
+      ],
     },
   };
 }
@@ -399,7 +429,7 @@ export function acquisitionTax(perSqm: number, items: ViolationItem[], i: TaxInp
   const perItem = floorItems.some((x) => x.perSqm != null && x.perSqm !== perSqm);
   const stdBase = floorItems.reduce((s, x) => s + (x.perSqm ?? perSqm) * x.areaSqm, 0);
   const base = i.actualCost != null && i.actualCost > 0 ? i.actualCost : floorTo(stdBase, 1);
-  const baseNote = i.actualCost ? "사실상 취득가격"
+  const baseParts = i.actualCost ? "사실상 취득가격"
     : perItem ? floorItems.map((x) => `${won(x.perSqm ?? perSqm)} × ${x.areaSqm}㎡`).join(" + ")
     : `시가표준액 ${won(perSqm)} × ${area.toFixed(2)}㎡`;
   if (!i.actualCost) warnings.push("과세표준을 시가표준액으로 가정 — 개인 원시취득은 사실상 취득가격 확인 시 그 금액 적용");
@@ -408,16 +438,16 @@ export function acquisitionTax(perSqm: number, items: ViolationItem[], i: TaxInp
   if (base <= RULES.acquisitionTaxExemptThreshold.value) {
     return {
       base, acquisition: 0, edu: 0, rural: 0, total: 0, warnings,
-      lines: [{ label: "취득세 면세점", amount: 0, formula: `${won(base)} ≤ 50만원`, basis: RULES.acquisitionTaxExemptThreshold.source }],
+      lines: [{ label: "취득세 면세점", amount: 0, formula: `과세표준 ${won(base)} (= ${baseParts}) ≤ 50만원`, basis: RULES.acquisitionTaxExemptThreshold.source }],
     };
   }
   const acquisition = floorTo(base * RULES.acquisitionTaxRateOriginal.value, 10);
   const edu = floorTo(base * RULES.localEduTaxRate.value, 10);
   const rural = i.ruralTaxExempt ? 0 : floorTo(base * RULES.ruralSpecialTaxRate.value, 10);
   const lines: Line[] = [
-    { label: "취득세", amount: acquisition, formula: `${baseNote} × 2.8%`, basis: RULES.acquisitionTaxRateOriginal.source },
-    { label: "지방교육세", amount: edu, formula: `과세표준 × 0.16%`, basis: RULES.localEduTaxRate.source },
-    { label: "농어촌특별세", amount: rural, formula: i.ruralTaxExempt ? "비과세" : "과세표준 × 0.2%", basis: RULES.ruralSpecialTaxRate.source },
+    { label: "취득세", amount: acquisition, formula: `과세표준 ${won(base)} (= ${baseParts}) × 2.8%`, basis: `${RULES.acquisitionTaxRateOriginal.source}; 과세표준: 지방세법 제10조의4 (원시취득의 과세표준)` },
+    { label: "지방교육세", amount: edu, formula: `과세표준 ${won(base)} × 0.16%`, basis: RULES.localEduTaxRate.source },
+    { label: "농어촌특별세", amount: rural, formula: i.ruralTaxExempt ? "비과세" : `과세표준 ${won(base)} × 0.2%`, basis: RULES.ruralSpecialTaxRate.source },
   ];
   return { base, acquisition, edu, rural, total: acquisition + edu + rural, lines, warnings };
 }

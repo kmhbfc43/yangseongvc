@@ -5,9 +5,9 @@ import { josa } from "@/josa";
  * 기존 엔진(checkEligibility, estimateCase)에 대표값을 넣어 판단하고, 금액은 '범위'로 돌려줍니다.
  * 상세 계산기와 같은 규칙을 쓰므로 두 화면의 결론이 어긋나지 않습니다.
  */
-import { usageFromRegister, type StructureKey } from "./stdValueTables";
+import { STRUCTURES, usageFromRegister, type StructureKey } from "./stdValueTables";
 import { checkEligibility, type BuildingType, type EligibilityInput } from "./eligibility";
-import { estimateCase, penaltyPerRound, stdValuePerSqm, type CaseEstimateInput, type ViolationItem } from "./fees";
+import { estimateCase, penaltyPerRound, stdValuePerSqm, type CaseEstimate, type CaseEstimateInput, type ViolationItem } from "./fees";
 
 export type EasyViolation = "rooftop" | "balcony" | "piloti" | "whole_building" | "split_units" | "ngs_housing" | "unknown";
 export type EasyBuilding = "villa" | "detached" | "multi_household" | "ngs_building" | "unknown";
@@ -17,6 +17,14 @@ export type EasySize = "s60" | "s85" | "s165" | "s330" | "s660" | "over" | "unkn
 /** a165·a330 은 건물 전체·별채를 허가 없이 지은 경우에만 보여 줌 */
 export type EasyArea = "a10" | "a20" | "a33" | "a66" | "a100" | "a165" | "a330" | "unknown";
 export type EasyPaid = "never" | "1" | "2" | "3" | "4" | "5plus" | "unknown";
+/** 늘린 부분(옥탑·확장·별채)을 무엇으로 지었는지 — 시가표준액 구조지수가 달라짐 */
+export type EasyPartStruct = "same" | "panel" | "light_steel" | "steel" | "brick" | "block" | "wood" | "unknown";
+export const PART_STRUCT: Record<Exclude<EasyPartStruct, "same" | "unknown">, StructureKey> = {
+  panel: "panel", light_steel: "light_steel", steel: "steel", brick: "brick", block: "block", wood: "wood",
+};
+/** 늘린 부분의 구조 (건물과 같거나 모르면 null = 건물 구조로 계산) */
+export const partStructureKey = (p: EasyPartStruct | undefined): StructureKey | null =>
+  p && p !== "same" && p !== "unknown" ? PART_STRUCT[p] : null;
 
 export interface EasyAnswers {
   violations: EasyViolation[];
@@ -26,6 +34,8 @@ export interface EasyAnswers {
   /** 건물 연면적의 절반 이상을 집으로 쓰는지 (근생 건물·근생→주택일 때만 묻습니다) */
   residentialHalf: YNU;
   area: EasyArea;
+  /** 늘린 부분의 구조 (바닥면적이 늘어나는 위반일 때만 묻습니다). 예전에 저장된 답에는 없음 */
+  partStructure?: EasyPartStruct;
   paid: EasyPaid;
   /** 주소로 불러온 건축물대장 주용도가 이번 특별법 대상이 아닌 공동주택일 때 (아파트·연립주택) */
   registeredAs?: "apartment" | "row_house" | null;
@@ -73,11 +83,13 @@ export interface EasyResult {
   cost: { total: EasyRange; fine: EasyRange; tax: EasyRange } | null;
   notes: string[];
   documents: string[];
-  /** 상담 신청 때 건축사에게 넘길 엔진 입력 (중간값) */
-  engine: { eligibility: EligibilityInput; estimate: CaseEstimateInput | null };
+  /** 산정식 화면용: 범위를 만든 가정 (넓이 구간·가운데 값, 이미 낸 횟수, 늘린 부분 구조) */
+  basis: { area: { low: number; high: number; mid: number }; floor: boolean; paid: number | null; structure: StructureKey | null; fromAddress: boolean } | null;
+  /** 상담 신청 때 건축사에게 넘길 엔진 입력 (중간값)과 그 계산 결과 (산정식 표시용) */
+  engine: { eligibility: EligibilityInput; estimate: CaseEstimateInput | null; result: CaseEstimate | null };
 }
 
-const createsFloor = (v: EasyViolation) => v === "rooftop" || v === "balcony" || v === "piloti" || v === "whole_building";
+export const createsFloor = (v: EasyViolation) => v === "rooftop" || v === "balcony" || v === "piloti" || v === "whole_building";
 
 /**
  * 바닥면적이 생긴 위반의 이행강제금 비율 (건축법 시행령 제115조의3):
@@ -113,8 +125,10 @@ export function eligibilityFromEasy(a: EasyAnswers): EligibilityInput {
 function items(a: EasyAnswers, area: number, smallTest: number | null, paidRounds: number, rate: FloorRate): ViolationItem[] {
   const penalized = paidRounds > 0;
   const anyFloor = a.violations.some(createsFloor);
+  const part = partStructureKey(a.partStructure);
   if (anyFloor)
-    return [{ id: "e1", label: a.violations.includes("whole_building") ? "허가 없이 지은 건물" : "증축 부분", kind: rate, areaSqm: area, previouslyPenalized: penalized, createsFloorArea: true, smallTestArea: smallTest }];
+    return [{ id: "e1", label: a.violations.includes("whole_building") ? "허가 없이 지은 건물" : "증축 부분", kind: rate, areaSqm: area, previouslyPenalized: penalized, createsFloorArea: true, smallTestArea: smallTest,
+      ...(part && a.std?.landPricePerSqm ? { structure: part } : {}) }];
   // 방 쪼개기·용도변경만: 바닥면적 증가 없음, 건축법 제80조 제1항 제2호 (상한 10%로 계산)
   return [{ id: "e1", label: "대수선·용도변경 부분", kind: "other", areaSqm: area, previouslyPenalized: penalized, createsFloorArea: false, smallTestArea: smallTest }];
 }
@@ -126,7 +140,16 @@ function estimateFor(a: EasyAnswers, area: number, small: boolean, paidRounds: n
     // 아니면 상세 계산기의 기본값과 같은 추정 (구조·용도·위치 지수 1, 잔가율 0.8)
     stdValue: a.std?.landPricePerSqm
       ? { mode: "computed", structure: a.std.structure ?? "rc", usage: a.building === "ngs_building" ? "commercial" : usageFromRegister(a.register?.mainPurpose) === "farm_house" ? "farm_house" : "housing", landPricePerSqm: a.std.landPricePerSqm, builtYear: 2023 }
-      : { mode: "estimated", structureIndex: 1, usageIndex: 1, locationIndex: 1, residualRate: 0.8 },
+      : (() => {
+          const k = a.violations.some(createsFloor) ? partStructureKey(a.partStructure) : null;
+          return { mode: "estimated" as const, structureIndex: k ? STRUCTURES[k].index : 1, usageIndex: 1, locationIndex: 1, residualRate: 0.8,
+            notes: {
+              structure: k ? `${STRUCTURES[k].label} (늘린 부분, 고르신 답)` : "건물 구조 모름 — 철근콘크리트조 기준 1.00으로 가정",
+              usage: "주소를 고르지 않아 1.00으로 가정 (주택은 0.91)",
+              location: "주소를 고르지 않아 1.00으로 가정 (개별공시지가로 정해짐)",
+              residual: "지은 해 모름 — 0.8로 가정",
+            } };
+        })(),
     items: items(a, area, small ? 55 : null, paidRounds, rate),
     penalty: { isResidential: true, areaForSmallTest: small ? 55 : null, otherItemsQualifyForReduction: false },
     tax: {},
@@ -247,6 +270,8 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
   // 금액 범위
   let cost: EasyResult["cost"] = null;
   let estimateMid: CaseEstimateInput | null = null;
+  let estimateOut: CaseEstimate | null = null;
+  let basis: EasyResult["basis"] = null;
   let fineZero: EasyResult["fineZero"] = null;
   // 대상이 아니면 이 특별법의 과태료 계산은 의미가 없음 (결과 화면에서 다른 안내)
   if (verdict !== "unlikely" && a.area !== "unknown" && known.length > 0) {
@@ -261,6 +286,14 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
     // 건축사에게 넘기는 값은 보수적으로 허가 대상(100%) — 현장에서 확정
     const mid = estimateFor(a, Math.round((lo + hi) / 2), smallKnown, a.paid === "unknown" ? 0 : PAID[a.paid], asOfDate, "unpermitted");
     estimateMid = mid.input;
+    estimateOut = mid.est;
+    basis = {
+      area: { low: lo, high: hi, mid: Math.round((lo + hi) / 2) },
+      floor: a.violations.some(createsFloor),
+      paid: a.paid === "unknown" ? null : PAID[a.paid],
+      structure: partStructureKey(a.partStructure),
+      fromAddress: !!a.std?.landPricePerSqm,
+    };
     cost = {
       total: { low: low.fine.total + low.tax.total, high: high.fine.total + high.tax.total },
       fine: { low: low.fine.total, high: high.fine.total },
@@ -288,7 +321,7 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
   // 안 맞는 것부터 보여 줌 (대상 아님 결과 위에 '맞습니다'가 먼저 나오지 않도록)
   const order = { no: 0, check: 1, ok: 2 } as const;
   reasons.sort((x, y) => order[x.tone] - order[y.tone]);
-  return { verdict, fineZero, registerConflict, reasons, cost, notes, documents, engine: { eligibility: elig, estimate: estimateMid } };
+  return { verdict, fineZero, registerConflict, reasons, cost, notes, documents, basis, engine: { eligibility: elig, estimate: estimateMid, result: estimateOut } };
 }
 
 export function areaLabel(a: EasyArea): string {

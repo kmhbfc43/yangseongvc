@@ -736,3 +736,36 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .ck-box { border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--ink); padding: 2px; }
 .ck-print { font-size: 13px; }
 @media print { .ck-box { font-size: 16px; } .ck-pill { border: 1px solid currentColor; } }
+/* ── 산정식과 산정근거 (CalcBasis) ── */
+.calc-basis h3 { display: flex; align-items: baseline; gap: 8px; font-size: 16px; margin: 22px 0 6px; }
+.calc-basis .cb-part:first-of-type h3 { margin-top: 10px; }
+.calc-basis .cb-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 12px; flex: none; }
+.calc-basis .cb-sum { margin-left: auto; font-variant-numeric: tabular-nums; }
+.calc-basis .cb-why { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+.cb-line { border-left: 3px solid var(--line); padding: 6px 0 8px 12px; margin: 6px 0 10px; }
+.cb-row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.cb-label { font-weight: 600; }
+.cb-amt { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.cb-amt.big { font-size: 22px; }
+.cb-formula, .cb-basis { font-size: 13px; line-height: 1.55; margin-top: 4px; overflow-wrap: anywhere; }
+.cb-formula { color: var(--ink); font-variant-numeric: tabular-nums; }
+.cb-basis { color: var(--muted); }
+.cb-tag { display: inline-block; font-size: 11px; font-weight: 700; color: var(--brand); background: #e8eef6; border-radius: 4px; padding: 0 5px; margin-right: 6px; vertical-align: 1px; }
+.cb-factors { list-style: none; padding: 0; margin: 6px 0 2px; display: grid; gap: 4px; }
+.cb-factors li { display: grid; grid-template-columns: 116px 84px 1fr; gap: 0 10px; font-size: 13px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.cb-f-name { font-weight: 600; }
+.cb-f-val { text-align: right; font-variant-numeric: tabular-nums; }
+.cb-f-basis { grid-column: 3; color: var(--faint); font-size: 12px; }
+@media (max-width: 560px) {
+  .cb-factors li { grid-template-columns: 1fr auto; }
+  .cb-f-text, .cb-f-basis { grid-column: 1 / -1; }
+}
+.cb-subtotal { border-left-color: var(--brand); }
+.cb-total { border-top: 2px solid var(--ink); margin-top: 16px; padding-top: 10px; }
+@media print {
+  .calc-basis .cb-line, .cb-factors li { break-inside: avoid; }
+}
+/* 구조 고르기: 버튼 옆 '그 밖의 구조' 목록 */
+.chip-select { border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 12px; font: inherit; font-size: 15px; color: var(--text); width: auto; max-width: 100%; }
+.chip-select.on { border-color: var(--ink); background: var(--ink); color: #fff; }
+.sheet-t tr.sheet-group td { background: #f3f5f8; }

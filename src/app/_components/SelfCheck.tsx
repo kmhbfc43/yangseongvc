@@ -2,12 +2,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Prefill, SourceStatus } from "@/domain/registry";
 import type { BuildingType, EligibilityResult, ExclusionZone } from "@/domain/eligibility";
-import type { CaseEstimate, Line } from "@/domain/fees";
+import type { CaseEstimate } from "@/domain/fees";
 import ApplyForm from "./ApplyForm";
 import ParcelMap from "./ParcelMap";
 import { emptyStd, newViolation, SURVEY_STEPS, type FormState, type Kind, type StdForm, type Unit, type Violation, type YNU, type ZoneRow } from "./selfCheckForm";
 import { KIND_LABEL, TYPE_LABEL, VERDICT_TEXT, ZONE_HAS_EXCEPTION, ZONE_LABEL } from "./labels";
 import { ItemStd, itemStdPayload, StdEditor, stdPayload } from "./StdValueEditor";
+import CalcBasis from "./CalcBasis";
 import { printOnlySheet, SurveySheet } from "./CaseDocuments";
 import { detachedAdjustFor, structureFromRegister, usageFromRegister } from "@/domain/stdValueTables";
 import { isDemoClient } from "@/demo/flag";
@@ -69,22 +70,6 @@ function Num({ label, value, onChange, hint, unit, placeholder }: { label: strin
       <input type="number" inputMode="decimal" min={0} step="any" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
       {hint && <small>{hint}</small>}
     </label>
-  );
-}
-
-function Lines({ lines }: { lines: Line[] }) {
-  if (!lines.length) return null;
-  return (
-    <table className="t">
-      <tbody>
-        {lines.map((l, i) => (
-          <tr key={i}>
-            <td>{l.label}<div style={{ color: "var(--faint)", fontSize: 12 }}>{l.formula} · {l.basis}</div></td>
-            <td className="num">{won(l.amount)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
   );
 }
 
@@ -783,18 +768,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
               <div className="total"><span>합계 (추정)</span><span className="v">{won(result.estimate.total)}</span></div>
               <p style={{ fontSize: 12, color: "var(--faint)", margin: "6px 0 0" }}>설계·대행 수수료는 포함되지 않았습니다. 규칙 버전 {result.estimate.rulesVersion}</p>
 
-              <details>
-                <summary>계산 근거 보기</summary>
-                <h3>이행강제금 1회분</h3>
-                {result.estimate.penaltyPerRound.items.map((it) => <Lines key={it.item.id} lines={it.lines} />)}
-                <h3>과태료</h3><Lines lines={result.estimate.fine.lines} />
-                <h3>취득세 등</h3><Lines lines={result.estimate.tax.lines} />
-                <h3>주차장</h3><Lines lines={result.estimate.parking.lines} />
-                <h3>시가표준액</h3><Lines lines={[result.estimate.stdValue.line]} />
-              </details>
-              {result.estimate.warnings.length > 0 && (
-                <div className="note warn"><strong>참고</strong><ul>{result.estimate.warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>
-              )}
+
               <div className="note info" style={{ marginBottom: 0 }}>
                 <strong>내는 시기</strong>: 과태료는 신고 후 시·군·구청이 부과합니다. 사전통지 기간에 자진 납부하면 최대 20% 감경, 사정에 따라 분할납부·납부유예를 신청할 수 있습니다 (질서위반행위규제법 제18조·제24조의3).
               </div>
@@ -802,6 +776,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
           ) : (
             <section className="card"><h2>예상 부담금</h2><p className="sub" style={{ margin: 0 }}>위반 면적을 입력하면 과태료·취득세를 계산합니다.</p></section>
           )}
+          {result.estimate && <CalcBasis est={result.estimate} />}
 
           {!survey && <><section className="card no-print">
             <h2>다음 단계</h2>
