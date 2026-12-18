@@ -19,13 +19,16 @@ export type SourceErrorKind =
   | "quota" // daily limit exceeded
   | "bad_request"
   | "no_data" // valid call, nothing found
-  | "parse"; // unexpected response shape
+  | "parse" // unexpected response shape
+  | "maintenance"; // provider shows a planned-outage page instead of data
 
 export class SourceError extends Error {
   constructor(
     public kind: SourceErrorKind,
     public source: string,
     message: string,
+    /** maintenance: when the provider says service returns, as written on its notice (e.g. "12월 19일(토) 06:00") */
+    public until?: string,
   ) {
     super(`[${source}] ${kind}: ${message}`);
   }
@@ -74,6 +77,7 @@ export function parseJson(source: string, text: string): unknown {
     if (!code && /<html|<!doctype/i.test(t)) {
       const title = /<title[^>]*>([^<]*)<\/title>/i.exec(t)?.[1]?.trim() ?? "";
       const text = t.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+      if (/서비스\s*(중단|중지)|점검/.test(text)) throw new SourceError("maintenance", source, `${title} ${text.slice(0, 300)}`, maintenanceUntil(text));
       throw new SourceError("http", source, `HTML page instead of data: [${title}] ${text.slice(0, 300)}`);
     }
     throw gatewayError(source, code?.[1] ?? code?.[2] ?? "", msg?.[1] ?? msg?.[2] ?? t.slice(0, 120));
@@ -83,6 +87,12 @@ export function parseJson(source: string, text: string): unknown {
   } catch {
     throw new SourceError("parse", source, `not JSON: ${t.slice(0, 120)}`);
   }
+}
+
+/** 점검 안내문의 "일 시 2026년 12월 18일(금) 18:00 ~ 12월 19일(토) 06:00"에서 끝나는 때 */
+export function maintenanceUntil(text: string): string | undefined {
+  const m = /~\s*((?:\d{4}년\s*)?\d{1,2}월\s*\d{1,2}일\s*(?:\([^)]*\))?\s*\d{1,2}:\d{2})/.exec(text);
+  return m?.[1]?.replace(/^\d{4}년\s*/, "").replace(/\s+/g, " ").trim();
 }
 
 /** data.go.kr gateway codes → error kinds */

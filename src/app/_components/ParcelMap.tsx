@@ -19,19 +19,21 @@ export default function ParcelMap({ pnu, address, height = 240, initialLayer = "
   const [layer, setLayer] = useState<Layer>(initialLayer);
   const [state, setState] = useState<"loading" | "ok" | "none" | "error">("loading");
   const [center, setCenter] = useState<[number, number] | null>(null);
+  const [why, setWhy] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setState("loading");
+    setWhy(null);
     (async () => {
       try {
         // 경계 조회와 지도 라이브러리 불러오기를 동시에
         const [json, mod] = await Promise.all([
-          fetch(`/api/parcel/${pnu}`).then((r) => r.json() as Promise<{ ok: boolean; data?: Shape | null }>),
+          fetch(`/api/parcel/${pnu}`).then((r) => r.json() as Promise<{ ok: boolean; data?: Shape | null; error?: string; message?: string }>),
           import("leaflet"),
         ]);
         if (cancelled) return;
-        if (!json.ok) { setState("error"); return; }
+        if (!json.ok) { setWhy(json.error === "source_maintenance" ? json.message ?? null : null); setState("error"); return; }
         if (!json.data) { setState("none"); return; }
         const shape = json.data;
         const L = mod.default;
@@ -65,7 +67,7 @@ export default function ParcelMap({ pnu, address, height = 240, initialLayer = "
       <div ref={box} className="pmap-box" style={{ height }} aria-label="필지 위치 지도" />
       {state !== "ok" && (
         <div className="pmap-cover" style={{ height }}>
-          {state === "loading" ? "지도를 불러오는 중…" : state === "none" ? "이 지번의 경계를 지도에서 찾지 못했습니다." : "지도를 불러오지 못했습니다."}
+          {state === "loading" ? "지도를 불러오는 중…" : state === "none" ? "이 지번의 경계를 지도에서 찾지 못했습니다." : why ?? "지도를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."}
         </div>
       )}
       <div className="pmap-bar">

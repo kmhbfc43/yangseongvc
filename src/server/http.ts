@@ -54,6 +54,7 @@ const SOURCE_ERRORS: Record<SourceErrorKind, [number, string]> = {
   bad_request: [400, "검색어를 찾지 못했습니다. 동 이름과 번지(예: 연남동 373-20)나 도로명(예: 연남로 4)으로 찾아 보세요."],
   no_data: [404, "조회 결과가 없습니다."],
   parse: [502, "정부 주소·건축물대장 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."],
+  maintenance: [503, "정부 지도 서비스(국토교통부 브이월드)가 점검 중입니다. 점검이 끝나면 다시 보입니다."],
 };
 
 export function ok(data: unknown, status = 200) {
@@ -63,8 +64,11 @@ export function ok(data: unknown, status = 200) {
 export function fail(e: unknown) {
   if (e instanceof SourceError) {
     console.error(e.message);
-    const [status, message] = SOURCE_ERRORS[e.kind];
-    return NextResponse.json({ ok: false, error: `source_${e.kind}`, source: e.source, message }, { status });
+    const [status, base] = SOURCE_ERRORS[e.kind];
+    const message = e.kind === "maintenance" && e.until
+      ? `정부 지도 서비스(국토교통부 브이월드)가 점검 중입니다. ${e.until} 이후에 다시 보입니다.`
+      : base;
+    return NextResponse.json({ ok: false, error: `source_${e.kind}`, source: e.source, message, ...(e.until ? { until: e.until } : {}) }, { status });
   }
   if (e instanceof ZodError) {
     return NextResponse.json({ ok: false, error: "invalid_input", issues: e.issues }, { status: 400 });
