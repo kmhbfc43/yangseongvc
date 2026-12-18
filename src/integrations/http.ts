@@ -70,6 +70,12 @@ export function parseJson(source: string, text: string): unknown {
   if (t.startsWith("<")) {
     const code = /<returnReasonCode>(\d+)<\/returnReasonCode>|<resultCode>(\d+)<\/resultCode>/.exec(t);
     const msg = /<returnAuthMsg>([^<]+)<\/returnAuthMsg>|<resultMsg>([^<]+)<\/resultMsg>/.exec(t);
+    // 데이터 대신 웹 페이지(점검 안내·차단 화면 등)가 온 경우: 제목과 본문 앞부분을 남겨 원인을 알 수 있게
+    if (!code && /<html|<!doctype/i.test(t)) {
+      const title = /<title[^>]*>([^<]*)<\/title>/i.exec(t)?.[1]?.trim() ?? "";
+      const text = t.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+      throw new SourceError("http", source, `HTML page instead of data: [${title}] ${text.slice(0, 300)}`);
+    }
     throw gatewayError(source, code?.[1] ?? code?.[2] ?? "", msg?.[1] ?? msg?.[2] ?? t.slice(0, 120));
   }
   try {
