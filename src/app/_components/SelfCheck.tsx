@@ -1,4 +1,5 @@
 "use client";
+import { siteAddress } from "@/domain/address";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Prefill, SourceStatus } from "@/domain/registry";
 import type { BuildingType, EligibilityResult, ExclusionZone } from "@/domain/eligibility";
@@ -700,7 +701,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
           <section className="card">
             <h2>건축물</h2>
             <dl className="kv">
-              <dt>주소</dt><dd>{survey ? survey.address : picked ? `${picked.candidate.roadAddr} (지번 ${picked.candidate.jibunAddr})` : "직접 입력"}</dd>
+              <dt>주소</dt><dd>{survey ? survey.address : picked ? siteAddress(picked.candidate.roadAddr, picked.candidate.jibunAddr) : "직접 입력"}</dd>
               <dt>유형</dt><dd>{buildingType ? TYPE_LABEL[buildingType] : "-"}</dd>
               <dt>연면적 (위반 포함)</dt><dd>{fmtArea(Math.round(totalAfter * 100) / 100)} · 주거용 {fmtArea(Math.round(Math.min(resiAfter, totalAfter) * 100) / 100)}</dd>
               <dt>위반 면적 합계</dt><dd>{fmtArea(Math.round(addedTotal * 100) / 100)}</dd>
@@ -789,7 +790,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
           </section>
           <ApplyForm prefill={{
             parcel: picked?.parcel ?? null,
-            address: picked ? `${picked.candidate.roadAddr} (지번 ${picked.candidate.jibunAddr})`.slice(0, 200) : "",
+            address: picked ? siteAddress(picked.candidate.roadAddr, picked.candidate.jibunAddr).slice(0, 200) : "",
             buildingType,
             violationSummary: violationAreas.filter((v) => v.a > 0).map((v, i) => `${(v.label.trim() || `위반 ${i + 1}`)} ${KIND_LABEL[v.kind].replace(/ \(.*\)$/, "")} ${v.a}㎡`).join(", "),
             estViolationArea: addedTotal,

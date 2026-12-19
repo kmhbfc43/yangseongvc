@@ -4,6 +4,7 @@
  * 모두 저장된 현장조사 입력값(FormState)과 서버 계산 결과로 그리며, 인쇄하면 이 문서만 나옵니다.
  * 공식 서식(신고서 등)은 시·군·구청 서식을 쓰고, 여기서는 그 서식에 옮길 값을 정리합니다.
  */
+import { compactSiteAddress } from "@/domain/address";
 import { useState } from "react";
 import type { EligibilityResult } from "@/domain/eligibility";
 import { STD_FACTOR_BASIS, type CaseEstimate, type Line } from "@/domain/fees";
@@ -31,7 +32,7 @@ function Head({ title, sub, meta }: { title: string; sub?: string; meta: DocMeta
   return (
     <div className="sheet-head">
       <h2>{title}{sub && <small> {sub}</small>}</h2>
-      <p>{meta.caseNo ? `${meta.caseNo} · ` : ""}{meta.address}<br />작성일 {today()}{meta.officeName ? ` · ${meta.officeName}` : ""}</p>
+      <p>{meta.caseNo ? `${meta.caseNo} · ` : ""}{compactSiteAddress(meta.address)}<br />작성일 {today()}{meta.officeName ? ` · ${meta.officeName}` : ""}</p>
     </div>
   );
 }
@@ -183,7 +184,7 @@ export function ReportDraft({ form, meta, owner, reg, filedAt, seal }: {
       </dl>
       <h3>대지</h3>
       <dl className="kv">
-        <dt>대지 위치</dt><dd>{meta.address}</dd>
+        <dt>대지 위치</dt><dd>{compactSiteAddress(meta.address)}</dd>
         <dt>대지면적</dt><dd>{reg?.siteArea != null ? area(reg.siteArea) : blank}</dd>
         <dt>지역·지구</dt><dd>{reg?.zoneText || blank}</dd>
         <dt>적용 제외 구역</dt><dd>{form.zones.length ? form.zones.map((z) => ZONE_LABEL[z.zone]).join(", ") : "해당 없음"}</dd>

@@ -4,6 +4,7 @@
  * [별지 제2호서식] 특정건축물 현장조사서 — 원본 칸 배치를 따라 A4로 그림.
  * 가진 값은 자동으로 채우고, 모든 칸은 눌러서 고칠 수 있음 (고친 값은 이 기기에 사건별로 저장).
  */
+import { compactSiteAddress } from "@/domain/address";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { EligibilityResult } from "@/domain/eligibility";
 import type { CaseEstimate } from "@/domain/fees";
@@ -140,7 +141,7 @@ export function ReportForm(d: StatutoryData) {
             <tr><td colSpan={2}><small>사무소 주소</small> <F id="r.officeAddr" v={o?.address} /><div className="fr">(전화번호 : <F id="r.officePhone" v={o?.phone} />)</div></td></tr>
             <tr><th rowSpan={2}>용도</th><td><small>주용도</small> <F id="r.purpose" v={x.purpose} /></td><td><small>착공일</small> <F id="r.start" /></td></tr>
             <tr><td><small>부속용도</small> <F id="r.subPurpose" /></td><td><small>완공일</small> <F id="r.done" v={f.completed === "yes" ? "2023. 12. 31. 이전" : ""} /></td></tr>
-            <tr><th rowSpan={5}>대지 현황</th><td colSpan={2}><small>위치</small> <F id="r.loc" v={d.meta.address} /></td></tr>
+            <tr><th rowSpan={5}>대지 현황</th><td colSpan={2}><small>위치</small> <F id="r.loc" v={compactSiteAddress(d.meta.address)} /></td></tr>
             <tr><td><small>면적</small> <F id="r.siteArea" v={a2(d.reg?.siteArea)} unit="㎡" /></td><td><small>지목</small> <F id="r.jimok" /></td></tr>
             <tr><td><small>전면도로폭</small> <F id="r.road" v={f.road} unit="m" /></td><td><small>지역</small> <F id="r.zone" v={d.reg?.zoneText} /></td></tr>
             <tr><td><small>도로에 접하는 대지의 길이</small> <F id="r.roadLen" unit="m" /></td><td><small>지구/구역</small> <F id="r.district" /></td></tr>
@@ -286,7 +287,7 @@ export function SurveyForm(d: StatutoryData) {
           <tbody>
             <tr><th>① 국가시책<br />사업</th><td><small>사업명(허가번호)</small> <F id="s.nat" /></td><td><small>허가일(지시일)</small> <F id="s.natDate" /></td></tr>
             <tr><th>건축주<br />(소유자)</th><td><small>성명(법인명)</small> <F id="s.ownerName" v={d.owner?.name} /></td><td><small>생년월일(사업자 또는 법인등록번호)</small> <F id="s.ownerBirth" /></td></tr>
-            <tr><th rowSpan={2}>건축물 개요</th><td colSpan={2}><small>위치</small> <F id="s.loc" v={d.meta.address} /></td></tr>
+            <tr><th rowSpan={2}>건축물 개요</th><td colSpan={2}><small>위치</small> <F id="s.loc" v={compactSiteAddress(d.meta.address)} /></td></tr>
             <tr><td><small>용도</small> <F id="s.use" v={x.purpose} /></td><td><small>구조</small> <F id="s.str" v={x.structure} /></td></tr>
           </tbody>
         </table>

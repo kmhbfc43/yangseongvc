@@ -1,4 +1,5 @@
 "use client";
+import { siteAddress } from "@/domain/address";
 import Link from "next/link";
 import { ASSIGNMENT_NOTICE, PRIVACY_CONSENT, THIRD_PARTY_CONSENT } from "@/consent";
 import { useState } from "react";
@@ -124,7 +125,7 @@ export default function ApplyForm({ prefill }: { prefill: ApplyPrefill }) {
               <div style={{ border: "1px solid var(--line)", borderRadius: 7, marginTop: 6, maxHeight: 220, overflow: "auto", background: "#fff" }}>
                 {found.slice(0, 10).map((f, i) => (
                   <button type="button" key={i} className="opt plain" style={{ border: 0, borderBottom: "1px solid var(--line)", borderRadius: 0, minHeight: 0, padding: "10px 12px" }}
-                    onClick={() => { setAddress(`${f.candidate.roadAddr} (지번 ${f.candidate.jibunAddr})`.slice(0, 200)); setParcel(f.parcel); setFound(null); }}>
+                    onClick={() => { setAddress(siteAddress(f.candidate.roadAddr, f.candidate.jibunAddr).slice(0, 200)); setParcel(f.parcel); setFound(null); }}>
                     <span style={{ fontSize: 15 }}>{f.candidate.roadAddr}<span className="d">지번 {f.candidate.jibunAddr}</span></span>
                   </button>
                 ))}

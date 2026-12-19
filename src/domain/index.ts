@@ -4,3 +4,4 @@ export * from "./fees";
 export * from "./workflow";
 export * from "./registry";
 export * from "./stdValueTables";
+export * from "./address";

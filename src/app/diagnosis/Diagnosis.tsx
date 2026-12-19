@@ -1,4 +1,5 @@
 "use client";
+import { siteAddress } from "@/domain/address";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { checkEligibility, estimateCase, stdValuePerSqm, locationIndex, residualRate, structureFromRegister, usageFromRegister, STRUCTURES, USAGES, type StructureKey, type UsageKey } from "@/domain";
@@ -364,7 +365,7 @@ export default function Diagnosis() {
         <ResultShare title="양성화 정밀진단 결과" text={sendText} />
 
         <ApplyForm prefill={{
-          parcel: w.parcel, address: w.roadAddr ? `${w.roadAddr} (지번 ${w.jibunAddr})`.slice(0, 200) : "",
+          parcel: w.parcel, address: w.roadAddr ? siteAddress(w.roadAddr, w.jibunAddr).slice(0, 200) : "",
           buildingType: w.building === "villa" ? "multi_unit" : w.building === "detached" ? "detached" : "multi_household",
           violationSummary: `[정밀진단] ${typeLabel} · ${summary}`.slice(0, 500), estViolationArea: Math.round(r.added * 100) / 100, completedByCutoff: w.completed,
           selfCheck: { eligibility: r.eligibility, ...(r.estimate ? { estimate: r.estimate } : {}), form: r.form },
