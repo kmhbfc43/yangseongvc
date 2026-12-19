@@ -224,7 +224,9 @@ describe("사무소 정보·동료", () => {
     expect(await asErr(db, U.stranger, `select public.join_office($1)`, [code])).toMatch(/invite_invalid/);
     expect((await db.query(`select role from public.profiles where id=$1`, [U.colleague])).rows[0]).toEqual({ role: "architect" });
     // 동료도 초대 코드 발급 가능 (대표·직원 구분 없음), 서로 이름이 보임
-    await as(db, U.colleague, `select public.create_office_invite($1)`, [o1]);
+    const code2 = (await as<{ code: string }>(db, U.colleague, `select public.create_office_invite($1) as code`, [o1]))[0]!.code;
+    expect(code2).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+    expect(code2).not.toBe(code);
     expect(await as(db, U.colleague, `select id from public.profiles where id=$1`, [U.p1])).toHaveLength(1);
     expect(await as(db, U.p2, `select id from public.profiles where id=$1`, [U.p1])).toHaveLength(0);
   });

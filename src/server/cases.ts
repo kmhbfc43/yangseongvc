@@ -156,8 +156,10 @@ export async function listMyCases(sb: Supabase) {
 }
 
 export async function getCase(sb: Supabase, id: string) {
-  const c = unwrap(await sb.from("cases").select("*").eq("id", id).maybeSingle());
-  if (!c) throw new Error("not_found");
+  const row = unwrap(await sb.from("cases").select("*").eq("id", id).maybeSingle());
+  if (!row) throw new Error("not_found");
+  // 토큰 해시는 역산이 안 되지만, 화면에 보낼 이유도 없으므로 응답에서 뺌
+  const { access_token_hash: _hash, ...c } = row as Record<string, unknown>;
   const [contact, contract, files, log, feeRequests] = await Promise.all([
     sb.from("case_contacts").select("*").eq("case_id", id).maybeSingle(),
     sb.from("contracts").select("*").eq("case_id", id).maybeSingle(),
