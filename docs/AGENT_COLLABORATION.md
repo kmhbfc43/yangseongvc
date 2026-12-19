@@ -1,0 +1,44 @@
+# Several agents in one repo: problems and prospects
+
+Written 2026-12-19, after PR #5 hit three conflicts in one hour.
+
+## Who writes to this repo
+
+| Writer | How it lands | Checks before landing |
+|---|---|---|
+| Claude (chat) — commits authored `Claude` | **pushes straight to `main`** | whatever it ran itself |
+| Claude Code (cloud sessions) | branch `claude/…` → draft PR → merge | typecheck + tests in the session, Vercel preview build |
+| People (`kmhbfc43`, others) | PR merges, sometimes direct commits | Vercel preview build |
+
+Since 2026-12-17, most commits on `main` came from chat Claude, often minutes apart. There is no CI that runs `npm run typecheck` or `npm test` on `main`; only Vercel builds it.
+
+## What went wrong (observed)
+
+1. **Same spot in a shared file.** `src/app/globals.css` gets new styles appended at the end. Two writers appending at the same time conflicts every time, even though the changes are unrelated. PR #5 conflicted there twice within 3 minutes.
+2. **Same migration number.** Both writers named their next migration `20261219000009_…`. Supabase uses that number as the migration's version, so `supabase db push` would reject or skip one. Tests didn't catch it, because the test harness applies files in name order and both names were valid.
+3. **Fast-moving `main` vs a long-lived branch.** Three commits landed on `main` while PR #5 was open for about an hour. Each one meant re-merging, re-running the tests and rebuilding the preview.
+4. **Overlapping features.** Both agents worked on the case-screen checklist (`7e86f95` added survey-item presets; PR #5 replaced the rest of the checklist). Neither knew the other was in that area.
+5. **Shared counters.** `RULES_VERSION`, `CONSENT_VERSION` and the demo data version are bumped by hand. Two writers can bump to the same value for different changes.
+6. **Direct pushes skip review.** A change on `main` is live on the next deploy, with no test run and no second look.
+
+## Rules from now on (cheap, do today)
+
+- **One way into `main`: pull requests.** Chat Claude should push to a branch and open a PR too, like Claude Code does. If that's too slow, pick **one** agent that writes to `main` and have the other only open PRs.
+- **Start from the latest `main`, keep PRs small, merge them quickly.** A PR open for minutes conflicts less than one open for an hour.
+- **Say what you're working on before starting**, as a GitHub issue or a line in the PR title, so two agents don't take the same area.
+- **New styles go in a new file**, not at the end of `globals.css`: a CSS file per feature (e.g. `src/app/guide/guide.css`) imported where it's used.
+- **Migration names use the real time**, `YYYYMMDDHHMMSS_name.sql` (what `supabase migration new` produces), not a hand-counted sequence. `tests/db/migrations.test.ts` now fails if two migrations share a number.
+- **Version counters include a short tag**, e.g. `2026-12-19.permit` instead of `2026-12-19.1`, so two bumps on the same day don't collide.
+
+## Prospects (worth setting up next)
+
+| Step | Effort | What it prevents |
+|---|---|---|
+| GitHub Actions running `npm ci && npm run typecheck && npm test` on every PR and push | ~15 min | broken `main`; catches migration clashes before deploy |
+| Branch protection on `main`: require that check and a PR | ~5 min, owner only | direct pushes that skip tests |
+| GitHub auto-merge on green PRs | ~5 min | PRs waiting on a person just to click merge; shorter windows for conflicts |
+| Split `globals.css` by feature | one PR | most of the merge conflicts seen so far |
+| One task list (GitHub issues) both agents read before starting | ongoing | duplicate or overlapping features |
+| Apply migrations from CI after merge (`supabase db push`), not by hand | ~30 min plus a Supabase access token in GitHub secrets | code live before its migration (e.g. new file types failing to upload) |
+
+Until CI exists, whoever merges a PR should check that its branch is up to date with `main` and that the Vercel preview is green.
