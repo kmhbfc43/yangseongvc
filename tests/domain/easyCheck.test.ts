@@ -290,3 +290,33 @@ describe("늘린 부분을 지은 때 (2026-12-19: 2023년 고정이라 오래�
     }
   });
 });
+
+describe("농어가주택 (2026-12-19: 단독주택 아래 선택지 — 용도지수 0.87)", () => {
+  const farm = { ...base, building: "farm_house" as const, partStructure: "panel" as const, partBuilt: "old" as const };
+  const house = { ...farm, building: "detached" as const };
+  it("대상 판정은 단독주택과 같다 (165㎡ 이하 가능, 165~330 확인, 330 초과 대상 아님)", () => {
+    expect(easyCheck(farm, AS_OF).verdict).toBe("likely");
+    expect(easyCheck({ ...farm, size: "s330" }, AS_OF).verdict).toBe("check");
+    expect(easyCheck({ ...farm, size: "over" }, AS_OF).verdict).toBe("unlikely");
+    expect(easyCheck(farm, AS_OF).engine.eligibility.buildingType).toBe("detached");
+    expect(easyCheck(farm, AS_OF).reasons.some((x) => /농어가주택 연면적 165㎡ 이하 기준에 맞습니다/.test(x.text))).toBe(true);
+  });
+  it("주소가 있으면 지수표의 전업농어가주택 0.87로 계산해 일반 주택(0.91)보다 낮다", () => {
+    const std = { structure: "brick" as const, landPricePerSqm: 50_000 };
+    const f = easyCheck({ ...farm, std }, AS_OF);
+    const h = easyCheck({ ...house, std }, AS_OF);
+    expect(f.engine.result!.stdValue.items[0]!.line.formula).toMatch(/용도 0\.87\(전업농어가주택/);
+    expect(h.engine.result!.stdValue.items[0]!.line.formula).toMatch(/용도 0\.91/);
+    expect(f.cost!.fine.high).toBeLessThan(h.cost!.fine.high);
+  });
+  it("주소가 없어도 용도지수 0.87을 쓰고, 전업 농어가만 해당한다고 안내한다", () => {
+    const f = easyCheck(farm, AS_OF);
+    expect(f.engine.result!.stdValue.line.formula).toMatch(/용도 0\.87 /);
+    expect(f.notes.join(" ")).toMatch(/전업으로 하는 집만/);
+    expect(easyCheck(house, AS_OF).engine.result!.stdValue.line.formula).toMatch(/용도 1 /);
+  });
+  it("대장 주용도가 농가주택이면 단독주택을 골라도 0.87 (예전과 같음)", () => {
+    const r = easyCheck({ ...house, register: { mainPurpose: "단독주택 / 농가주택", floorArea: 100 }, std: { structure: "brick", landPricePerSqm: 50_000 } }, AS_OF);
+    expect(r.engine.result!.stdValue.items[0]!.line.formula).toMatch(/용도 0\.87/);
+  });
+});

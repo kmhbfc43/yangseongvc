@@ -5,12 +5,15 @@ import { josa } from "@/josa";
  * 기존 엔진(checkEligibility, estimateCase)에 대표값을 넣어 판단하고, 금액은 '범위'로 돌려줍니다.
  * 상세 계산기와 같은 규칙을 쓰므로 두 화면의 결론이 어긋나지 않습니다.
  */
-import { residualRate, STRUCTURES, usageFromRegister, type StructureKey } from "./stdValueTables";
+import { residualRate, STRUCTURES, USAGES, usageFromRegister, type StructureKey } from "./stdValueTables";
 import { checkEligibility, type BuildingType, type EligibilityInput } from "./eligibility";
 import { basePriceFor, estimateCase, penaltyPerRound, stdValuePerSqm, type CaseEstimate, type CaseEstimateInput, type ViolationItem } from "./fees";
 
 export type EasyViolation = "rooftop" | "balcony" | "piloti" | "whole_building" | "split_units" | "ngs_housing" | "unknown";
-export type EasyBuilding = "villa" | "detached" | "multi_household" | "ngs_building" | "unknown";
+/** farm_house = 농어가주택: 면적 기준은 단독주택과 같고, 시가표준액 용도지수만 전업농어가주택(별표 5 Ⅰ-5, 0.87) */
+export type EasyBuilding = "villa" | "detached" | "farm_house" | "multi_household" | "ngs_building" | "unknown";
+/** 단독주택 면적 기준(165㎡, 조례로 330㎡)을 따르는 건물 */
+export const isDetached = (b: EasyBuilding) => b === "detached" || b === "farm_house";
 export type YNU = "yes" | "no" | "unknown";
 /** 건물 종류에 따라 뜻이 다름: villa=우리 세대 전용면적, detached·multi_household=건물 연면적 */
 export type EasySize = "s60" | "s85" | "s165" | "s330" | "s660" | "over" | "unknown";
@@ -74,6 +77,7 @@ export const AREA_RANGE: Record<Exclude<EasyArea, "unknown">, [number, number]> 
 const SIZE_REP: Record<EasyBuilding, Partial<Record<EasySize, number>>> = {
   villa: { s60: 55, s85: 80, over: 90 },
   detached: { s165: 120, s330: 250, over: 400 },
+  farm_house: { s165: 120, s330: 250, over: 400 },
   multi_household: { s660: 400, over: 700 },
   ngs_building: { s660: 400, over: 700 },
   unknown: {},
@@ -114,11 +118,11 @@ export const createsFloor = (v: EasyViolation) => v === "rooftop" || v === "balc
  */
 export type FloorRate = "unreported" | "unpermitted";
 const isNgs = (a: EasyAnswers) => a.building === "ngs_building" || a.violations.includes("ngs_housing");
-const BUILDING_NAME: Record<EasyBuilding, string> = { villa: "다세대주택(빌라)", detached: "단독주택", multi_household: "다가구주택", ngs_building: "상가주택", unknown: "건물" };
+const BUILDING_NAME: Record<EasyBuilding, string> = { villa: "다세대주택(빌라)", detached: "단독주택", farm_house: "농어가주택", multi_household: "다가구주택", ngs_building: "상가주택", unknown: "건물" };
 
 function engineBuildingType(b: EasyBuilding): BuildingType {
   // 근생 건물은 주택 유형이 정해지지 않았으므로 면적 기준이 가장 넓은 다가구로 판단 (건축사가 확정)
-  return b === "villa" ? "multi_unit" : b === "detached" ? "detached" : "multi_household";
+  return b === "villa" ? "multi_unit" : isDetached(b) ? "detached" : "multi_household";
 }
 
 export function eligibilityFromEasy(a: EasyAnswers): EligibilityInput {
@@ -137,6 +141,9 @@ export function eligibilityFromEasy(a: EasyAnswers): EligibilityInput {
     landRight: "owned",
   };
 }
+
+/** 농어가주택으로 계산할지: 직접 골랐거나, 건축물대장 주용도가 농가주택·농어가주택 */
+const farmHouse = (a: EasyAnswers) => a.building === "farm_house" || (a.building !== "ngs_building" && usageFromRegister(a.register?.mainPurpose) === "farm_house");
 
 /** 구조를 모르는지 (「건물과 같음」은 건물 구조라고 답한 것이므로 아는 것으로 봄) */
 const structUnknown = (a: EasyAnswers) => !partStructureKey(a.partStructure) && a.partStructure !== "same";
@@ -170,7 +177,7 @@ function estimateFor(a: EasyAnswers, area: number, small: boolean, paidRounds: n
     // 주소로 공시지가를 불러왔으면 지수표로. 넓이가 안 늘어나는 위반(방 쪼개기·용도변경)은 건물 자체의 사용승인 연도로,
     // 아니면 상세 계산기의 기본값과 같은 추정 (구조·용도·위치 지수 1, 잔가율은 늘린 부분이면 지은 해로·아니면 0.8)
     stdValue: a.std?.landPricePerSqm
-      ? { mode: "computed", structure: a.std.structure ?? "rc", usage: a.building === "ngs_building" ? "commercial" : usageFromRegister(a.register?.mainPurpose) === "farm_house" ? "farm_house" : "housing", landPricePerSqm: a.std.landPricePerSqm,
+      ? { mode: "computed", structure: a.std.structure ?? "rc", usage: a.building === "ngs_building" ? "commercial" : farmHouse(a) ? "farm_house" : "housing", landPricePerSqm: a.std.landPricePerSqm,
           builtYear: !floor && a.std.builtYear ? a.std.builtYear : year }
       : (() => {
           const k = floor ? partFor(a, low) : null;
@@ -179,10 +186,12 @@ function estimateFor(a: EasyAnswers, area: number, small: boolean, paidRounds: n
           const useYear = floor;
           const age = Math.max(0, basePriceFor(asOfDate).year - year);
           const st = STRUCTURES[k ?? "rc"];
-          return { mode: "estimated" as const, structureIndex: k ? STRUCTURES[k].index : 1, usageIndex: 1, locationIndex: 1, residualRate: useYear ? residualRate(k ?? "rc", age) : 0.8,
+          // 농어가주택을 고르면 주소가 없어도 용도지수 0.87 (그 밖에는 기본값 1.00 — LEGAL_REVIEW D5)
+          const farm = farmHouse(a);
+          return { mode: "estimated" as const, structureIndex: k ? STRUCTURES[k].index : 1, usageIndex: farm ? USAGES.farm_house.index : 1, locationIndex: 1, residualRate: useYear ? residualRate(k ?? "rc", age) : 0.8,
             notes: {
               structure: k ? `${STRUCTURES[k].label} (늘린 부분, ${partStructureKey(a.partStructure) ? "고르신 답" : "구조를 몰라 낮은 쪽은 판넬로 가정"})` : "건물 구조 모름 — 철근콘크리트조 기준 1.00으로 가정",
-              usage: "주소를 고르지 않아 1.00으로 가정 (주택은 0.91)",
+              usage: farm ? "전업농어가주택 (고르신 답)" : "주소를 고르지 않아 1.00으로 가정 (주택은 0.91)",
               location: "주소를 고르지 않아 1.00으로 가정 (개별공시지가로 정해짐)",
               residual: useYear ? `${year}년에 지은 것으로 봄 · ${age}년 경과 (${st.label} 내용연수 ${st.life}년)` : "지은 해 모름 — 0.8로 가정",
             } };
@@ -235,11 +244,12 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
     if (a.size === "over") reasons.push({ tone: "no", text: "다세대주택(빌라)은 위반 부분을 포함한 세대 전용면적이 85㎡ 이하여야 합니다. 넘는 세대는 대상이 아닙니다." });
     else if (a.size === "unknown") { toCheck(); reasons.push({ tone: "check", text: "다세대주택(빌라)은 세대 전용면적 85㎡(약 25평) 이하가 대상입니다. 면적 확인이 필요합니다." }); }
     else reasons.push({ tone: "ok", text: "다세대주택(빌라) 세대 전용면적 85㎡ 이하 기준에 맞습니다." });
-  } else if (a.building === "detached") {
-    if (a.size === "over") reasons.push({ tone: "no", text: "단독주택은 연면적 165㎡(조례로 최대 330㎡) 이하가 대상입니다." });
-    else if (a.size === "s330") reasons.push({ tone: "check", text: "165㎡를 넘는 단독주택은 지자체 조례가 기준을 넓혔는지(최대 330㎡) 확인이 필요합니다." });
-    else if (a.size === "unknown") { toCheck(); reasons.push({ tone: "check", text: "단독주택은 연면적 165㎡(약 50평) 이하가 기본 기준입니다. 면적 확인이 필요합니다." }); }
-    else reasons.push({ tone: "ok", text: "단독주택 연면적 165㎡ 이하 기준에 맞습니다." });
+  } else if (isDetached(a.building)) {
+    const dn = BUILDING_NAME[a.building];
+    if (a.size === "over") reasons.push({ tone: "no", text: `${dn}은 연면적 165㎡(조례로 최대 330㎡) 이하가 대상입니다.` });
+    else if (a.size === "s330") reasons.push({ tone: "check", text: `165㎡를 넘는 ${dn}은 지자체 조례가 기준을 넓혔는지(최대 330㎡) 확인이 필요합니다.` });
+    else if (a.size === "unknown") { toCheck(); reasons.push({ tone: "check", text: `${dn}은 연면적 165㎡(약 50평) 이하가 기본 기준입니다. 면적 확인이 필요합니다.` }); }
+    else reasons.push({ tone: "ok", text: `${dn} 연면적 165㎡ 이하 기준에 맞습니다.` });
   } else if (a.building === "multi_household") {
     if (a.size === "over") reasons.push({ tone: "no", text: "다가구주택은 연면적 660㎡(약 200평) 이하가 대상입니다." });
     else if (a.size === "unknown") { toCheck(); reasons.push({ tone: "check", text: "다가구주택은 연면적 660㎡(약 200평) 이하가 대상입니다. 면적 확인이 필요합니다." }); }
@@ -258,9 +268,9 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
       registerConflict = true; toCheck();
       reasons.push({ tone: "check", text: `건축물대장 주용도가 「${reg.mainPurpose}」입니다. 이번 특별법은 주택과 집으로 쓰는 근린생활시설만 대상이라 대상이 아닐 수 있습니다. 주소를 맞게 골랐는지 확인해 주세요.` });
     }
-    const cap = a.building === "detached" ? [165, 330] : a.building === "multi_household" || a.building === "ngs_building" ? [660] : null;
+    const cap = isDetached(a.building) ? [165, 330] : a.building === "multi_household" || a.building === "ngs_building" ? [660] : null;
     if (cap && reg.floorArea != null && reg.floorArea > 0 && a.size !== "unknown") {
-      const regSize: EasySize = reg.floorArea <= cap[0]! ? (a.building === "detached" ? "s165" : "s660") : cap[1] && reg.floorArea <= cap[1] ? "s330" : "over";
+      const regSize: EasySize = reg.floorArea <= cap[0]! ? (isDetached(a.building) ? "s165" : "s660") : cap[1] && reg.floorArea <= cap[1] ? "s330" : "over";
       const rank: Partial<Record<EasySize, number>> = { s165: 0, s330: 1, s660: 0, over: 2 };
       if ((rank[regSize] ?? 0) > (rank[a.size] ?? 0)) {
         registerConflict = true; toCheck();
@@ -299,6 +309,8 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
     notes.push("고르신 것 말고 다른 위반이 더 있는지는 건축사가 현장에서 확인합니다. 금액은 고르신 부분만으로 계산했습니다.");
   }
 
+  if (a.building === "farm_house")
+    notes.push("농어가주택(시가표준액 용도지수 0.87)은 농업·어업을 전업으로 하는 집만 해당합니다. 겸업이거나 농어가가 아니면 일반 주택(0.91)으로 계산되어 금액이 조금 올라갑니다.");
   if (a.violations.includes("whole_building")) {
     reasons.push({ tone: "ok", text: "허가 없이 지은 건물 전체도 이번 특별법 대상이 될 수 있습니다. 건물 전체 넓이에 과태료와 취득세가 붙습니다." });
     notes.push("건축물대장이 없는 건물은 2023년 말 이전에 지었다는 자료(항공사진 등)와 땅을 쓸 권리(소유 또는 토지 사용 승낙)가 특히 중요합니다.");
