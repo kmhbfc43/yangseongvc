@@ -48,6 +48,7 @@ Production (Supabase project `yangseong`) records each migration under the time 
 |---|---|---|---|
 | 2026-12-19 08:32 | `20261219000009_offers_and_fee_requests.sql` | chat Claude | |
 | 2026-12-19 ~08:45 | `20261219000010_submission_file_kinds.sql` | Claude Code (PR #5) | adds 10 `file_kind` values; applied **before** PR #5 merged so uploads work on deploy. Enum values can't be dropped without recreating the type |
+| 2026-12-19 ~09:00 | `20261219085500_invite_code_rng.sql` | Claude Code (PR #7) | `create_office_invite`를 암호학적 난수로 교체 (`create or replace`만 — 데이터 변경 없음, 되돌리기 쉬움) |
 
 ## Prospects (worth setting up next)
 
