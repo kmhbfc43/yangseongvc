@@ -14,7 +14,9 @@ import { SURVEY_STEPS, type FormState } from "./selfCheckForm";
 import { itemHasOwn, liveBreakdown } from "./StdValueEditor";
 import { SignLine } from "./OfficeSeal";
 import { PaperProvider, ReportForm, SurveyForm, usePaperStore, type OfficeInfo } from "./StatutoryForms";
-import { checkCells, ManualCheckTable, SurveyCheckTable, useCheckPicks } from "./SurveyChecks";
+import { checkCells, SurveyCheckTable, useCheckPicks } from "./SurveyChecks";
+import { AgencyConsentForm, docFacts, PermitChecklist, permitFacts, SubmissionDocsSheet } from "./PermitDocs";
+import { docProgress } from "@/domain/submissionDocs";
 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
@@ -224,87 +226,8 @@ export function ReportDraft({ form, meta, owner, reg, filedAt, seal }: {
   );
 }
 
-/* ───────────── 심의도서 목록 ───────────── */
-const REVIEW_DOCS: { key: string; title: string; kinds: string[]; when?: (f: FormState) => boolean; note?: string }[] = [
-  { key: "report", title: "특정건축물 신고서", kinds: ["report_form"] },
-  { key: "survey", title: "현장조사서", kinds: ["survey_form"] },
-  { key: "site", title: "배치도", kinds: ["site_map"] },
-  { key: "plan", title: "평면도 (위반 부분 표시)", kinds: ["floor_plan"] },
-  { key: "section", title: "단면도·입면도", kinds: ["section_plan"] },
-  { key: "photo", title: "현장 사진", kinds: ["site_photo"] },
-  { key: "evidence", title: "2023.12.31 이전 완공 증빙 (항공사진·로드뷰·전입 기록 등)", kinds: ["roadview_evidence"] },
-  { key: "land", title: "대지 사용 권리 서류 (대지 소유자가 다를 때)", kinds: ["land_right"], when: (f) => f.landRight !== "owned" },
-  { key: "fire", title: "피난·방화·소방 기준 확인 자료 (근린생활시설을 주택으로 쓸 때)", kinds: ["other"], when: (f) => f.nfHousing },
-  { key: "parking", title: "부설주차장 설치 계획 또는 설치비 납부 자료", kinds: ["other"], when: (f) => f.unitIncrease || f.nfHousing },
-  { key: "paid", title: "이행강제금 납부 확인 (체납이 있으면 완납 증명)", kinds: ["other"], when: (f) => (num(f.priorCount) || 0) > 0 || f.unpaid === "yes" },
-];
-
-export function ReviewDocs({ form, files, meta, seal }: { form: FormState; files: { kind: string; file_name: string }[]; meta: DocMeta; seal?: string | null }) {
-  const rows = REVIEW_DOCS.filter((d) => !d.when || d.when(form));
-  return (
-    <section className="card survey-sheet">
-      <Head title="건축위원회 심의도서 목록" meta={meta} />
-      <p className="small muted" style={{ marginTop: 0 }}>일반적인 제출 목록입니다. 관할 시·군·구청 안내에 따라 더하거나 뺍니다. 「올린 파일」은 이 사건의 「도면·사진」에 올린 파일입니다.</p>
-      <table className="t sheet-t">
-        <thead><tr><th style={{ width: 28 }}></th><th>도서</th><th>올린 파일</th><th style={{ width: 60 }}>확인</th></tr></thead>
-        <tbody>
-          {rows.map((d, i) => {
-            const got = d.kinds.includes("other") ? [] : files.filter((f) => d.kinds.includes(f.kind));
-            return (
-              <tr key={d.key}>
-                <td>{i + 1}</td>
-                <td>{d.title}</td>
-                <td>{got.length ? <><span className="pill ok">{got.length}개</span> <span className="small muted">{got.map((f) => f.file_name).join(", ")}</span></> : <span className="pill warn">없음</span>}</td>
-                <td className="sheet-box">☐</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <SignLine label="확인 건축사" seal={seal} />
-    </section>
-  );
-}
-
-/* ───────────── 양성화 검토 체크리스트 ───────────── */
-export function Checklist({ form, eligibility, estimate, meta, seal, checks }: { form: FormState; eligibility: EligibilityResult | null; estimate: CaseEstimate | null; meta: DocMeta; seal?: string | null; checks: ReturnType<typeof useCheckPicks> }) {
-  const { total } = derive(form);
-  const pill = (v: string) => <span className={`pill ${v === "eligible" ? "ok" : v === "ineligible" ? "bad" : "warn"}`} style={{ marginLeft: 0 }}>{v === "eligible" ? "충족" : v === "ineligible" ? "부적합" : "확인 필요"}</span>;
-  let n = 1;
-  return (
-    <section className="card survey-sheet">
-      <Head title="양성화 검토 체크리스트" meta={meta} />
-      <dl className="kv">
-        <dt>유형</dt><dd>{form.buildingType ? TYPE_LABEL[form.buildingType] : "-"} · 위반 포함 연면적 {area(total)}</dd>
-        <dt>판정</dt><dd>{eligibility ? VERDICT_TEXT[eligibility.verdict].big : "현장조사 저장 전"}</dd>
-        {estimate && <><dt>예상 법정 비용</dt><dd>{won(estimate.total)} (과태료 {won(estimate.fine.total)} · 세금 {won(estimate.tax.total)})</dd></>}
-      </dl>
-      {eligibility && eligibility.findings.length > 0 && (
-        <>
-          <h3>{n++}. 자동 판정 항목 (입력값 기준)</h3>
-          <table className="t sheet-t">
-            <tbody>
-              {eligibility.findings.map((f) => (
-                <tr key={f.code}><td style={{ width: 86 }}>{pill(f.verdict)}</td><td>{f.message}<div className="small muted">{f.basis}</div></td><td className="sheet-box">☐</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      )}
-      <h3>{n++}. 현장조사 항목 <span className="small muted">— 현장조사서 「조사 사항」에 그대로 들어갑니다</span></h3>
-      <SurveyCheckTable form={form} {...checks} />
-      <h3>{n++}. 건축사 확인 항목</h3>
-      <ManualCheckTable {...checks} />
-      {eligibility && eligibility.conditions.length > 0 && (
-        <><h3>승인 조건</h3><ul>{eligibility.conditions.map((c) => <li key={c}>{c}</li>)}</ul></>
-      )}
-      <SignLine label="검토 건축사" seal={seal} extra={<> &nbsp; 검토일 {today()}</>} />
-    </section>
-  );
-}
-
 /* ───────────── 사건 화면의 「단계별 결과물」 ───────────── */
-export type DocKind = "survey" | "reportForm" | "surveyForm" | "review" | "checklist";
+export type DocKind = "survey" | "reportForm" | "surveyForm" | "docs" | "checklist" | "consent";
 
 export function printOnlySheet() {
   document.body.classList.add("print-sheet");
@@ -331,8 +254,9 @@ export function CaseDocuments({ caseId, form, eligibility, estimate, meta, owner
   const [regErr, setRegErr] = useState("");
   const saved = !!(form && (eligibility || estimate));
   const confirmedAll = !!form && SURVEY_STEPS.slice(0, 4).every((x) => form.confirmed[x.key]);
-  const reviewRows = form ? REVIEW_DOCS.filter((d) => !d.when || d.when(form)) : [];
-  const reviewGot = reviewRows.filter((d) => !d.kinds.includes("other") && files.some((f) => d.kinds.includes(f.kind))).length;
+  const pf = form ? permitFacts(form, eligibility, estimate, meta.address) : null;
+  const df = form && pf ? docFacts(form, pf) : null;
+  const rp = df ? docProgress("report", df, files) : null;
   async function show(k: DocKind) {
     const next = open === k ? null : k;
     setOpen(next); setOpenKind(next);
@@ -345,11 +269,12 @@ export function CaseDocuments({ caseId, form, eligibility, estimate, meta, owner
     }
   }
   const rows: { k: DocKind; title: string; stage: string; status: React.ReactNode; ok: boolean }[] = [
-    { k: "checklist", title: "양성화 검토 체크리스트", stage: "현장조사 전후", ok: !!form, status: form ? (eligibility ? "판정 반영" : "입력값 기준") : "현장조사 입력 전" },
+    { k: "checklist", title: "인허가 종합 검토 체크리스트", stage: "적용 범위 · 신고 · 사용승인", ok: !!form, status: form ? (eligibility ? "판정 반영" : "입력값 기준") : "현장조사 입력 전" },
     { k: "surveyForm", title: "특정건축물 현장조사서", stage: "현장조사 · 별지 제2호서식", ok: saved, status: saved ? (confirmedAll ? "작성 가능 · 단계별 확인 완료" : "작성 가능 · 확인 안 한 단계 있음") : "현장조사 저장 후" },
     { k: "reportForm", title: "특정건축물 신고서", stage: "시·군·구청 신고 · 별지 제1호서식", ok: saved, status: filedAt ? `신고 ${filedAt}` : saved ? "작성 가능" : "현장조사 저장 후" },
+    { k: "docs", title: "제출서류 목록", stage: "신고 가~카 · 사용승인 가~마", ok: !!rp && rp.done === rp.required, status: rp ? `신고 필수 ${rp.done}/${rp.required}종 올림` : "현장조사 입력 전" },
+    { k: "consent", title: "개인정보 수집·이용·제공 동의서", stage: "구청 제출용 · 신고인 서명", ok: !!form, status: form ? "인쇄해 서명" : "현장조사 입력 전" },
     { k: "survey", title: "부담금 산정 내역", stage: "현장조사 (시가표준액·과태료·세금)", ok: saved, status: saved ? "저장됨" : "아직 저장 안 함" },
-    { k: "review", title: "심의도서 목록", stage: "건축위원회 심의", ok: !!form, status: form ? `${reviewGot}/${reviewRows.filter((d) => !d.kinds.includes("other")).length}종 올림` : "현장조사 입력 전" },
   ];
   return (
     <>
@@ -392,8 +317,14 @@ export function CaseDocuments({ caseId, form, eligibility, estimate, meta, owner
               </PaperProvider>
             </div>
           )}
-          {open === "review" && <ReviewDocs form={form} files={files} meta={meta} seal={useSeal} />}
-          {open === "checklist" && <Checklist form={form} eligibility={eligibility} estimate={estimate} meta={meta} seal={useSeal} checks={checks} />}
+          {open === "docs" && df && <SubmissionDocsSheet facts={df} files={files} seal={useSeal} head={<Head title="특정건축물 신고 제출서류" meta={meta} />} />}
+          {open === "consent" && <AgencyConsentForm address={meta.address} owner={owner} officeName={meta.officeName} />}
+          {open === "checklist" && pf && (
+            <PermitChecklist facts={pf} checks={checks} filedAt={filedAt} seal={useSeal} head={<Head title="[특정건축물 양성화] 인허가 종합 검토 체크리스트" meta={meta} />}>
+              <h3>현장조사서 「조사 사항」 <span className="small muted">— 고른 문구가 현장조사서(별지 제2호)에 그대로 들어갑니다</span></h3>
+              <SurveyCheckTable form={form} {...checks} />
+            </PermitChecklist>
+          )}
         </>
       )}
     </>

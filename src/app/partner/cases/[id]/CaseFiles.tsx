@@ -3,13 +3,12 @@ import { useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { isDemoClient } from "@/demo/flag";
 import { fmtDateTime } from "../../../_components/api";
+import { FILE_KINDS } from "@/domain/submissionDocs";
 
 export interface CaseFile { id: string; kind: string; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string; created_at: string }
 
-const KIND_LABEL: Record<string, string> = {
-  site_map: "배치도", floor_plan: "평면도", section_plan: "단면도", site_photo: "현장 사진", roadview_evidence: "로드뷰·항공사진 (완공 시점 증빙)",
-  survey_form: "현장조사서", report_form: "신고서", land_right: "대지 사용권 서류", other: "기타",
-};
+/** 제출서류 목록(src/domain/submissionDocs.ts)과 같은 파일 종류 */
+const KIND_LABEL: Record<string, string> = FILE_KINDS;
 const BUCKET = "case-files";
 const MAX = 25 * 1024 * 1024;
 
