@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   areaLabel, createsFloor, easyCheck, VIOLATION_LABEL,
-  type EasyAnswers, type EasyArea, type EasyBuilding, type EasyPaid, type EasyPartStruct, type EasySize, type EasyViolation, type YNU,
+  type EasyAnswers, type EasyArea, type EasyBuilding, type EasyBuilt, type EasyPaid, type EasyPartStruct, type EasySize, type EasyViolation, type YNU,
 } from "@/domain/easyCheck";
 import CalcBasis from "../_components/CalcBasis";
 import ApplyForm from "../_components/ApplyForm";
@@ -17,7 +17,7 @@ import { PrintHead, ResultShare, shareLink, shareText } from "../_components/Res
 import { LedgerAfter, SHORT_VIOLATION } from "../_components/Ledger";
 import { josa } from "@/josa";
 
-type StepId = "address" | "violations" | "building" | "completed" | "size" | "half" | "area" | "structure" | "paid";
+type StepId = "address" | "violations" | "building" | "completed" | "size" | "half" | "area" | "structure" | "built" | "paid";
 
 /** 주소 검색 결과 한 줄 (/api/address) */
 type Found = { candidate: { roadAddr: string; jibunAddr: string; buildingName: string | null }; parcel: Record<string, string | null> };
@@ -99,6 +99,14 @@ const AREAS: { v: EasyArea; t: string; d?: string }[] = [
  */
 const PS = (v: Exclude<EasyPartStruct, "same" | "unknown">, t: string, d: string) =>
   ({ v, t, d: `${d}${d ? " · " : ""}구조지수 ${STRUCTURES[v].index}` });
+const BUILTS: { v: EasyBuilt; t: string; d: string }[] = [
+  { v: "recent", t: "2021~2023년", d: "지은 지 얼마 안 됨" },
+  { v: "mid", t: "2016~2020년", d: "" },
+  { v: "old", t: "2015년이나 그 전", d: "10년 넘음" },
+  { v: "unknown", t: "잘 모르겠어요", d: "가장 넓은 범위로 계산합니다" },
+];
+/** 사용승인일(YYYYMMDD 등)에서 연도만 */
+const approvalYear = (d: string | null | undefined): number | null => { const y = Number((d ?? "").slice(0, 4)); return y >= 1900 && y <= 2100 ? y : null; };
 const PART_STRUCTS: { v: EasyPartStruct; t: string; d: string }[] = [
   { v: "same", t: "건물과 같은 재료로 이어 지음", d: "콘크리트·벽돌 건물에 같은 방식으로 늘림" },
   PS("rc", "철근콘크리트", "콘크리트를 부어 만든 기둥·슬래브"),
@@ -114,7 +122,7 @@ const PART_STRUCTS: { v: EasyPartStruct; t: string; d: string }[] = [
   PS("block", "시멘트 블록", "구멍 뚫린 회색 블록"),
   PS("wood", "나무 (목조)", ""),
   PS("log", "통나무", "통나무를 쌓아 지음"),
-  { v: "unknown", t: "잘 모르겠어요", d: "건물과 같은 구조로 계산합니다 (조금 높게 나올 수 있음)" },
+  { v: "unknown", t: "잘 모르겠어요", d: "낮은 쪽은 샌드위치 판넬, 높은 쪽은 건물과 같은 구조로 계산합니다" },
 ];
 
 const PAID: { v: EasyPaid; t: string }[] = [
@@ -124,8 +132,8 @@ const PAID: { v: EasyPaid; t: string }[] = [
 
 const VIOLATIONS: EasyViolation[] = ["rooftop", "balcony", "piloti", "whole_building", "split_units", "ngs_housing", "unknown"];
 
-/** 진행 표시는 항상 9단계 기준 (건너뛰는 질문이 있어도 전체 수가 바뀌지 않게) */
-const ALL_STEPS: StepId[] = ["address", "violations", "building", "completed", "size", "half", "area", "structure", "paid"];
+/** 진행 표시는 항상 10단계 기준 (건너뛰는 질문이 있어도 전체 수가 바뀌지 않게) */
+const ALL_STEPS: StepId[] = ["address", "violations", "building", "completed", "size", "half", "area", "structure", "built", "paid"];
 const STORE = "easy-check-v1";
 /** Next.js 라우터가 history.state에 넣어 둔 값을 지우지 않고 우리 위치만 더함 (지우면 뒤로가기 때 페이지를 새로 불러옴) */
 const keep = (st: { easy: number; done: boolean }) => history.replaceState({ ...history.state, ...st }, "");
@@ -135,7 +143,7 @@ function stepsFor(x: EasyAnswers): StepId[] {
   const ngs = x.building === "ngs_building" || x.violations.includes("ngs_housing");
   // 바닥면적이 늘어난 위반이면 그 부분을 무엇으로 지었는지 물음 (구조지수 → 시가표준액 → 이행강제금)
   const floor = x.violations.some(createsFloor);
-  return ["address", "violations", "building", "completed", ...(x.building !== "unknown" ? ["size" as const] : []), ...(ngs ? ["half" as const] : []), "area", ...(floor ? ["structure" as const] : []), "paid"];
+  return ["address", "violations", "building", "completed", ...(x.building !== "unknown" ? ["size" as const] : []), ...(ngs ? ["half" as const] : []), "area", ...(floor ? ["structure" as const, "built" as const] : []), "paid"];
 }
 
 function Opt({ on, onClick, t, d, picto }: { on: boolean; onClick: () => void; t: string; d?: string; picto?: Parameters<typeof Picto>[0]["name"] }) {
@@ -220,7 +228,7 @@ export default function EasyCheck() {
   const step = steps[Math.min(i, steps.length - 1)]!;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   const result = useMemo(() => (done ? easyCheck({ ...a, registeredAs: reg?.registeredAs ?? null,
-    register: reg?.status === "ok" ? { mainPurpose: reg.mainPurpose, floorArea: reg.floorArea } : null, std: reg?.landPrice ? { structure: reg.structure ?? null, landPricePerSqm: reg.landPrice } : null }, today) : null), [done, a, today, reg?.registeredAs, reg?.landPrice, reg?.structure, reg?.status, reg?.mainPurpose, reg?.floorArea]);
+    register: reg?.status === "ok" ? { mainPurpose: reg.mainPurpose, floorArea: reg.floorArea } : null, std: reg?.landPrice ? { structure: reg.structure ?? null, landPricePerSqm: reg.landPrice, builtYear: approvalYear(reg.useApprovalDate) } : null }, today) : null), [done, a, today, reg?.registeredAs, reg?.landPrice, reg?.structure, reg?.useApprovalDate, reg?.status, reg?.mainPurpose, reg?.floorArea]);
 
   const scrollTop = () => top.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   const nav = (ni: number, nd: boolean) => {
@@ -365,7 +373,8 @@ export default function EasyCheck() {
               {result.basis.floor && (result.basis.structure
                 ? ` 늘린 부분은 「${STRUCTURES[result.basis.structure].label}」로 계산했습니다.`
                 : " 늘린 부분은 건물과 같은 구조로 계산했습니다.")}
-              {!result.basis.fromAddress && " 주소를 고르지 않아 위치지수 1, 잔가율 0.8을 가정했습니다 (주소를 고르면 개별공시지가로 계산합니다)."}
+              {result.basis.built && ` 지은 해는 ${result.basis.built.high}년으로 넣었습니다${result.basis.built.low !== result.basis.built.high ? ` (범위의 낮은 쪽은 ${result.basis.built.low}년${result.basis.lowAsPanel ? ", 샌드위치 판넬" : ""})` : ""}.`}
+              {!result.basis.fromAddress && ` 주소를 고르지 않아 위치지수 1${result.basis.built ? "" : ", 잔가율 0.8"}을 가정했습니다 (주소를 고르면 개별공시지가로 계산합니다).`}
             </p>
           } />
         )}
@@ -567,6 +576,16 @@ export default function EasyCheck() {
           {PART_STRUCTS.map((x) => (
             <Opt key={x.v} on={answered.has("structure") && (a.partStructure ?? "unknown") === x.v} onClick={() => choose("structure", "partStructure", x.v)}
               t={x.t} d={x.v === "same" && reg?.structure ? `${STRUCTURES[reg.structure].label} · 구조지수 ${STRUCTURES[reg.structure].index}` : x.d} />
+          ))}
+        </div>
+      </>)}
+
+      {step === "built" && (<>
+        <h1>{a.violations.includes("whole_building") ? "허가 없이 지은 건물은 언제 지었나요?" : "늘린 부분은 언제 지었나요?"}</h1>
+        <p className="help">시가표준액은 지은 지 오래될수록 낮아져 과태료도 줄어듭니다. 샌드위치 판넬·경량철골·블록은 10년쯤 지나면 처음의 10분의 1까지 내려갑니다. 정확히 몰라도 대략 고르시면 됩니다.</p>
+        <div className="opts">
+          {BUILTS.map((x) => (
+            <Opt key={x.v} on={answered.has("built") && (a.partBuilt ?? "unknown") === x.v} onClick={() => choose("built", "partBuilt", x.v)} t={x.t} d={x.d} />
           ))}
         </div>
       </>)}

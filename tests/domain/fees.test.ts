@@ -140,3 +140,22 @@ describe("통합 — 기존 초안 샘플 사건 재계산", () => {
     expect(e.warnings.some((w) => w.includes("추정치"))).toBe(true);
   });
 });
+
+describe("2026-12-19 점검: 기부과 표시 누락·대수선 기준 면적 경고", () => {
+  const ctx = { isResidential: true, areaForSmallTest: 100 };
+  it("부과 이력을 넣었는데 기부과 항목이 없으면 기납부액을 빼지 않았다고 경고한다", () => {
+    const p = penaltyPerRound(500_000, [item({ previouslyPenalized: false })], ctx);
+    const f = specialActFine(p, { priorPenaltyCount: 2, priorPenaltyPaid: 3_000_000 });
+    expect(f.total).toBe(p.total * 5);
+    expect(f.warnings.join(" ")).toMatch(/기부과.*표시한 위반 항목이 없어/);
+    // 표시가 있으면 경고 없음, 기납부액 차감
+    const marked = specialActFine(penaltyPerRound(500_000, [item()], ctx), { priorPenaltyCount: 2, priorPenaltyPaid: 3_000_000 });
+    expect(marked.total).toBe(p.total * 5 - 3_000_000);
+    expect(marked.warnings.join(" ")).not.toMatch(/표시한 위반 항목이 없어/);
+  });
+  it("대수선·용도변경 항목이 있으면 건물 전체 기준 해석을 경고하고, 증축만 있으면 경고하지 않는다", () => {
+    const other = penaltyPerRound(500_000, [item({ kind: "other", createsFloorArea: false, otherShare: 0.1 })], ctx);
+    expect(other.warnings.join(" ")).toMatch(/건축물 전체 시가표준액/);
+    expect(penaltyPerRound(500_000, [item()], ctx).warnings.join(" ")).not.toMatch(/건축물 전체 시가표준액/);
+  });
+});
