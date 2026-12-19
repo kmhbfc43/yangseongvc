@@ -9,29 +9,57 @@
 export const STD_TABLE_SOURCE = "지방세 시가표준액 조사·산정 기준(행안부 훈령 제417호, 2025.12.29) 별표 4~8";
 
 export type StructureKey =
-  | "log" | "timber_frame" | "src" | "rc" | "rahmen_stone_pc" | "steel" | "brick" | "reinforced"
+  | "log" | "timber_frame" | "src" | "rc" | "rahmen_stone_pc" | "stone" | "pc" | "steel" | "steel_house" | "brick" | "reinforced"
   | "cement_brick" | "wood" | "light_steel" | "block" | "wire_panel" | "panel" | "earth" | "container" | "pipe";
 
-/** 별표 4 구조지수 + 별표 7 내용연수·매년 상각률 (최종연도 잔가율 10%) */
-export const STRUCTURES: Record<StructureKey, { label: string; index: number; life: number; rate: number }> = {
-  log: { label: "통나무조", index: 1.35, life: 50, rate: 0.018 },
-  timber_frame: { label: "목구조", index: 1.25, life: 30, rate: 0.03 },
-  src: { label: "철골(철골철근)콘크리트조", index: 1.2, life: 50, rate: 0.018 },
-  rc: { label: "철근콘크리트조", index: 1.0, life: 40, rate: 0.0225 },
-  rahmen_stone_pc: { label: "라멘조·석조·프리캐스트콘크리트조", index: 1.0, life: 30, rate: 0.03 },
-  steel: { label: "철골조·스틸하우스조", index: 1.0, life: 20, rate: 0.045 },
-  brick: { label: "연와조(벽돌조)", index: 1.0, life: 20, rate: 0.045 },
-  reinforced: { label: "보강콘크리트조·보강블록조", index: 0.95, life: 20, rate: 0.045 },
-  cement_brick: { label: "시멘트벽돌조·황토조·ALC조", index: 0.9, life: 20, rate: 0.045 },
-  wood: { label: "목조", index: 0.83, life: 20, rate: 0.045 },
-  light_steel: { label: "경량철골조", index: 0.65, life: 10, rate: 0.09 },
-  block: { label: "시멘트블록조", index: 0.6, life: 10, rate: 0.09 },
-  wire_panel: { label: "와이어패널조", index: 0.6, life: 20, rate: 0.045 },
-  panel: { label: "조립식패널조·FRP패널조", index: 0.55, life: 10, rate: 0.09 },
-  earth: { label: "석회 및 흙벽돌조·돌담 및 토담조", index: 0.35, life: 10, rate: 0.09 },
-  container: { label: "컨테이너건물", index: 0.3, life: 10, rate: 0.09 },
-  pipe: { label: "철파이프조", index: 0.3, life: 10, rate: 0.09 },
+/**
+ * 별표 4 구조지수 + 별표 7 내용연수·매년 상각률 (최종연도 잔가율 10%).
+ * label = 과세(시가표준액)에서 쓰는 구조 이름 — 이행강제금·과태료 계산은 이 분류로.
+ * building = 건축물대장·건축법 서식에 쓰는 구조 이름 — 신고서·현장조사서에는 이 이름으로 (대표 건축사 2026-12-19).
+ * 과세 → 건축은 하나로 정해지지만, 건축 → 과세는 여러 개일 수 있음 (경량철골구조 = 경량철골조·조립식패널조·컨테이너·스틸하우스조).
+ */
+export const STRUCTURES: Record<StructureKey, { label: string; building: string; index: number; life: number; rate: number }> = {
+  log: { label: "통나무조", building: "통나무구조", index: 1.35, life: 50, rate: 0.018 },
+  timber_frame: { label: "목구조", building: "일반목구조", index: 1.25, life: 30, rate: 0.03 },
+  src: { label: "철골(철골철근)콘크리트조", building: "철골철근콘크리트구조", index: 1.2, life: 50, rate: 0.018 },
+  rc: { label: "철근콘크리트조", building: "철근콘크리트구조", index: 1.0, life: 40, rate: 0.0225 },
+  rahmen_stone_pc: { label: "라멘조", building: "철근콘크리트구조", index: 1.0, life: 30, rate: 0.03 },
+  stone: { label: "석조", building: "석구조", index: 1.0, life: 30, rate: 0.03 },
+  pc: { label: "프리캐스트콘크리트조", building: "프리케스트콘크리트구조", index: 1.0, life: 30, rate: 0.03 },
+  steel: { label: "철골조", building: "일반철골구조", index: 1.0, life: 20, rate: 0.045 },
+  steel_house: { label: "스틸하우스조", building: "경량철골구조", index: 1.0, life: 20, rate: 0.045 },
+  brick: { label: "연와조(벽돌조)", building: "벽돌구조", index: 1.0, life: 20, rate: 0.045 },
+  reinforced: { label: "보강콘크리트조·보강블록조", building: "블록구조", index: 0.95, life: 20, rate: 0.045 },
+  cement_brick: { label: "시멘트벽돌조·황토조·ALC조", building: "벽돌구조", index: 0.9, life: 20, rate: 0.045 },
+  wood: { label: "목조", building: "일반목구조", index: 0.83, life: 20, rate: 0.045 },
+  light_steel: { label: "경량철골조", building: "경량철골구조", index: 0.65, life: 10, rate: 0.09 },
+  block: { label: "시멘트블록조", building: "블록구조", index: 0.6, life: 10, rate: 0.09 },
+  wire_panel: { label: "와이어패널조", building: "기타구조", index: 0.6, life: 20, rate: 0.045 },
+  panel: { label: "조립식패널조·FRP패널조", building: "경량철골구조", index: 0.55, life: 10, rate: 0.09 },
+  earth: { label: "석회 및 흙벽돌조·돌담 및 토담조", building: "기타조적구조", index: 0.35, life: 10, rate: 0.09 },
+  container: { label: "컨테이너건물", building: "경량철골구조", index: 0.3, life: 10, rate: 0.09 },
+  pipe: { label: "철파이프조", building: "강파이프구조", index: 0.3, life: 10, rate: 0.09 },
 };
+export const STRUCTURE_KEYS = Object.keys(STRUCTURES) as StructureKey[];
+
+/** 신고서·현장조사서에 적을 건축 구조 이름 */
+export const buildingStructureName = (k: StructureKey) => STRUCTURES[k].building;
+
+/**
+ * 건축물대장 구조 이름 → 과세 분류 후보 (구조지수 높은 순).
+ * 「경량철골구조」처럼 후보가 여럿이면 건축사가 현장에서 골라야 함.
+ */
+export function taxStructureOptions(registerText: string | null | undefined): StructureKey[] {
+  const s = (registerText ?? "").replace(/\s/g, "");
+  if (!s) return [];
+  // 가장 긴 이름으로 맞춤 (「철골철근콘크리트구조」가 「철근콘크리트구조」에도 걸리지 않게)
+  const hits = STRUCTURE_KEYS.filter((k) => s.includes(STRUCTURES[k].building));
+  const longest = Math.max(0, ...hits.map((k) => STRUCTURES[k].building.length));
+  const exact = hits.filter((k) => STRUCTURES[k].building.length === longest);
+  const keys = exact.length ? exact : ((k) => (k ? [k] : []))(structureFromRegister(s));
+  return [...keys].sort((a, b) => STRUCTURES[b].index - STRUCTURES[a].index);
+}
+
 export const FINAL_RESIDUAL = 0.1;
 
 /** 건물신축가격기준액 유형 (주거용·상업용·공업용·농수산용 — 유형마다 기준액이 다름) */
@@ -137,18 +165,22 @@ export function structureFromRegister(text: string | null | undefined): Structur
   const s = (text ?? "").replace(/\s/g, "");
   if (!s) return null;
   if (/철골철근콘크리트|철골콘크리트|SRC/i.test(s)) return "src";
-  if (/경량철골/.test(s)) return "light_steel";
-  if (/철근콘크리트|RC조/i.test(s)) return "rc";
-  if (/라멘|프리캐?스트|프리케스트|PC조|석구조|석조/.test(s)) return "rahmen_stone_pc";
+  if (/스틸하우스/.test(s)) return "steel_house";
+  if (/컨테이너/.test(s)) return "container";
   if (/조립식|판넬|패널|샌드위치|FRP/i.test(s)) return /와이어/.test(s) ? "wire_panel" : "panel";
+  if (/경량철골/.test(s)) return "light_steel";
+  if (/프리캐?스트|프리케스트|PC조/i.test(s)) return "pc";
+  if (/라멘/.test(s)) return "rahmen_stone_pc";
+  if (/철근콘크리트|RC조/i.test(s)) return "rc";
+  if (/석구조|석조/.test(s)) return "stone";
   if (/보강/.test(s)) return "reinforced";
   if (/시멘트벽돌|황토|ALC/i.test(s)) return "cement_brick";
+  if (/흙벽돌|토담|돌담|석회/.test(s)) return "earth";
   if (/블록|블럭/.test(s)) return "block";
   if (/벽돌|연와|조적/.test(s)) return "brick";
   if (/통나무/.test(s)) return "log";
   if (/목구조/.test(s)) return "timber_frame";
   if (/목조/.test(s)) return "wood";
-  if (/컨테이너/.test(s)) return "container";
   if (/파이프/.test(s)) return "pipe";
   if (/철골|강구조|스틸/.test(s)) return "steel";
   return null;
