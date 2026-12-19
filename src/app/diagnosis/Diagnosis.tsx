@@ -253,7 +253,7 @@ export default function Diagnosis() {
     if (handoff?.a) {
       const seed = easyToDiagnosis(handoff);
       setW({ ...EMPTY, building: seed.building, completed: seed.completed, priorCount: seed.priorCount,
-        items: seed.items.map(({ type, area, structure }) => ({ ...newItem(type), ...(area != null ? { area } : {}), ...(structure ? { structure } : {}) })) });
+        items: seed.items.map(({ type, area, structure, year }) => ({ ...newItem(type), ...(area != null ? { area } : {}), ...(structure ? { structure } : {}), ...(year ? { year } : {}) })) });
       setAt(0); setDone(false); setFromEasy(true);
       if (seed.place) void lookupPlace(seed.place.parcel, seed.place.roadAddr, seed.place.jibunAddr);
     } else {

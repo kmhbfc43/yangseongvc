@@ -2,7 +2,7 @@
  * 1분 자가진단 답 → 정밀진단 첫 값.
  * 넓이는 구간의 가운데 값으로 넣고, 정밀진단 화면에서 정확한 값으로 고치게 합니다.
  */
-import { AREA_RANGE, partStructureKey, type EasyAnswers, type EasyViolation } from "./easyCheck";
+import { AREA_RANGE, BUILT_RANGE, partStructureKey, type EasyAnswers, type EasyViolation } from "./easyCheck";
 import type { StructureKey } from "./stdValueTables";
 
 export const EASY_HANDOFF_KEY = "diagnosis-from-easy";
@@ -15,7 +15,8 @@ export interface EasyHandoff {
 export interface DiagnosisSeed {
   building: "villa" | "detached" | "multi_household" | "ngs_building" | null;
   /** area가 null이면 정밀진단의 기본값을 씀 */
-  items: { type: DiagVType; area: number | null; structure: StructureKey | null }[];
+  /** year = 늘린 부분을 지은 해 (1분 자가진단에서 고른 구간의 가장 늦은 해, 안 골랐으면 null → 정밀진단 기본값) */
+  items: { type: DiagVType; area: number | null; structure: StructureKey | null; year: number | null }[];
   completed: "yes" | "no" | "unknown";
   priorCount: number;
   place: EasyHandoff["place"];
@@ -34,7 +35,8 @@ export function easyToDiagnosis({ a, place }: EasyHandoff): DiagnosisSeed {
   return {
     building: a.building === "unknown" ? null : a.building,
     // 1분 자가진단에서 고른 '늘린 부분 구조'는 넓이가 늘어나는 항목에만
-    items: types.map((type) => ({ type, area: takers.includes(type) ? share : null, structure: ADDS_FLOOR(type) ? partStructureKey(a.partStructure) : null })),
+    items: types.map((type) => ({ type, area: takers.includes(type) ? share : null, structure: ADDS_FLOOR(type) ? partStructureKey(a.partStructure) : null,
+      year: ADDS_FLOOR(type) && a.partBuilt && a.partBuilt !== "unknown" ? BUILT_RANGE[a.partBuilt][1] : null })),
     completed: a.completed,
     priorCount: PAID_COUNT[a.paid],
     place,
