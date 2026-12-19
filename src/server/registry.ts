@@ -1,4 +1,4 @@
-import { RULES_VERSION } from "@/domain";
+import { registryBundle, RULES_VERSION, type Prefill, type RegistryProfile } from "@/domain";
 import type { Parcel } from "@/integrations/juso";
 import type { Supabase } from "@/lib/supabase/server";
 import type { IntegrationEnv } from "./config";
@@ -23,7 +23,7 @@ export async function refreshCaseRegistry(sb: Supabase, caseId: string, env: Int
   const parcel = parcelOverride ?? row.parcel;
   if (!parcel) throw new Error("parcel_required");
 
-  const { profile, prefill } = await lookupParcel(parcel, env, opts);
+  const { profile, prefill } = await lookupParcel(parcel, env, { extended: true, ...opts });
   const snap = unwrap(
     await sb
       .from("registry_snapshots")
@@ -39,5 +39,15 @@ export async function refreshCaseRegistry(sb: Supabase, caseId: string, env: Int
       .select("id, fetched_at")
       .single(),
   ) as { id: string; fetched_at: string };
-  return { snapshotId: snap.id, fetchedAt: snap.fetched_at, prefill, sources: profile.sources };
+  return { snapshotId: snap.id, fetchedAt: snap.fetched_at, prefill, sources: profile.sources, bundle: registryBundle(profile, prefill) };
+}
+
+/** 사건의 가장 최근 스냅샷 (없으면 null). 다시 조회하지 않고 지난번 결과를 보여 줄 때. */
+export async function latestCaseRegistry(sb: Supabase, caseId: string) {
+  const row = unwrap(
+    await sb.from("registry_snapshots").select("id, fetched_at, profile, prefill, source_status")
+      .eq("case_id", caseId).order("fetched_at", { ascending: false }).limit(1).maybeSingle(),
+  ) as { id: string; fetched_at: string; profile: RegistryProfile; prefill: Prefill; source_status: RegistryProfile["sources"] } | null;
+  if (!row) return null;
+  return { snapshotId: row.id, fetchedAt: row.fetched_at, prefill: row.prefill, sources: row.source_status, bundle: registryBundle(row.profile, row.prefill) };
 }

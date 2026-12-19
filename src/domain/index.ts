@@ -5,3 +5,4 @@ export * from "./workflow";
 export * from "./registry";
 export * from "./stdValueTables";
 export * from "./address";
+export * from "./registryBundle";

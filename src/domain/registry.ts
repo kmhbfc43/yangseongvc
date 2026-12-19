@@ -3,14 +3,23 @@
  * Pure (no I/O). Every prefilled value carries its source and whether an architect must
  * confirm it. Nothing here decides eligibility on its own: checkEligibility() still does.
  */
-import type { ExposAreaRecord, FloorRecord, TitleRecord, ZoneRecord } from "@/integrations/buildingHub";
-import type { LandCharacteristicsRecord, LandPriceRecord, LandUseRecord } from "@/integrations/vworld";
+import type { ExposAreaRecord, FloorRecord, HubHousePriceRecord, TitleRecord, ZoneRecord } from "@/integrations/buildingHub";
+import type { ApartPriceRecord, HousePriceRecord, LandCharacteristicsRecord, LandPriceRecord, LandRegisterRecord, LandUseRecord } from "@/integrations/vworld";
 import type { Parcel } from "@/integrations/juso";
 import type { BuildingType, EligibilityInput, ExclusionZone } from "./eligibility";
 
 export type SourceKey =
   | "hub.title" | "hub.recap" | "hub.floors" | "hub.exposArea" | "hub.zones"
-  | "vworld.landUse" | "vworld.landPrice" | "vworld.landChar";
+  | "vworld.landUse" | "vworld.landPrice" | "vworld.landChar"
+  // 현장조사 전 일괄 불러오기에서만 조회 (사건 화면)
+  | "vworld.landRegister" | "vworld.housePrice" | "vworld.apartPrice" | "hub.housePrice" | "vworld.cadastral";
+
+/** 연속지적도 경계에서 계산한 값 (좌표 전체는 저장하지 않음 — 지도는 필지 번호로 다시 그림) */
+export interface ParcelGeo {
+  center: [number, number]; // [위도, 경도]
+  area: number; // ㎡, 참고값
+  jibun: string | null;
+}
 
 export interface SourceStatus {
   status: "ok" | "empty" | "error" | "skipped";
@@ -31,6 +40,12 @@ export interface RegistryProfile {
   landUse: LandUseRecord[];
   landPrices: LandPriceRecord[];
   landChar: LandCharacteristicsRecord[];
+  /* 일괄 불러오기 (예전 스냅샷에는 없음) */
+  landRegister?: LandRegisterRecord[];
+  housePrices?: HousePriceRecord[];
+  apartPrices?: ApartPriceRecord[];
+  hubHousePrices?: HubHousePriceRecord[];
+  parcelGeo?: ParcelGeo | null;
 }
 
 export interface PrefilledField<T = unknown> {
@@ -265,4 +280,9 @@ export const SOURCE_LABEL: Record<SourceKey, string> = {
   "vworld.landUse": "토지이용계획",
   "vworld.landPrice": "개별공시지가",
   "vworld.landChar": "토지특성",
+  "vworld.landRegister": "토지(임야)대장",
+  "vworld.housePrice": "개별주택가격",
+  "vworld.apartPrice": "공동주택가격",
+  "hub.housePrice": "건축물대장 주택가격",
+  "vworld.cadastral": "연속지적도",
 };

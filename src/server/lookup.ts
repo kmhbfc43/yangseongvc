@@ -6,7 +6,9 @@
  *        건축HUB 표제부 · 총괄표제부 · 층별개요 · 지역지구구역
  *        VWorld 토지이용계획 · 개별공시지가 · 토지특성
  *   3. stage B (only for 집합건축물 / 다세대): 건축HUB 전유공용면적 (paged)
- *   4. prefillFromRegistry(): normalized profile → eligibility inputs + hints
+ *   4. extended (사건 화면 「공공자료 일괄 불러오기」만): 토지(임야)대장 · 개별주택가격 ·
+ *      공동주택가격(집합) · 건축HUB 주택가격 · 연속지적도 경계
+ *   5. prefillFromRegistry(): normalized profile → eligibility inputs + hints
  *
  * A failing source never fails the lookup: its status is recorded and the
  * architect fills those fields by hand.
@@ -14,13 +16,15 @@
 import { fetchHub, type HubOperation } from "@/integrations/buildingHub";
 import { SourceError, type HttpOptions } from "@/integrations/http";
 import { searchAddress, toParcel, type Parcel } from "@/integrations/juso";
-import { fetchLandCharacteristics, fetchLandPrice, fetchLandUse } from "@/integrations/vworld";
-import { prefillFromRegistry, type RegistryProfile, type SourceKey, type SourceStatus } from "@/domain/registry";
+import { fetchApartPrice, fetchHousePrice, fetchLandCharacteristics, fetchLandPrice, fetchLandRegister, fetchLandUse, fetchParcelShape, ringsArea } from "@/integrations/vworld";
+import { prefillFromRegistry, type ParcelGeo, type RegistryProfile, type SourceKey, type SourceStatus } from "@/domain/registry";
 import type { IntegrationEnv } from "./config";
 
 export interface LookupOptions extends HttpOptions {
   /** clock injection for tests */
   now?: () => Date;
+  /** 토지대장·주택가격·지적 경계까지 (공개 미리보기는 호출 수를 아끼려고 끔) */
+  extended?: boolean;
 }
 
 export async function findAddress(keyword: string, env: IntegrationEnv, opts: LookupOptions = {}) {
@@ -82,6 +86,27 @@ export async function lookupParcel(parcel: Parcel, env: IntegrationEnv, opts: Lo
     ? await settle("hub.exposArea", sources, at, hub("exposArea"))
     : ((sources["hub.exposArea"] = { status: "skipped", fetchedAt: at }), [] as RegistryProfile["exposAreas"]);
 
+  // stage C: 일괄 불러오기 전용
+  let extra: Pick<RegistryProfile, "landRegister" | "housePrices" | "apartPrices" | "hubHousePrices" | "parcelGeo"> = {};
+  if (opts.extended) {
+    const collective = titles.some((t) => t.registerKind === "collective");
+    const [landRegister, housePrices, apartPrices, hubHousePrices, geo] = await Promise.all([
+      settle("vworld.landRegister", sources, at, () => fetchLandRegister(parcel.pnu, vk, vd, opts)),
+      collective
+        ? ((sources["vworld.housePrice"] = { status: "skipped", fetchedAt: at }), Promise.resolve([]))
+        : settle("vworld.housePrice", sources, at, withFallback((y) => fetchHousePrice(parcel.pnu, y, vk, vd, opts))),
+      collective
+        ? settle("vworld.apartPrice", sources, at, withFallback((y) => fetchApartPrice(parcel.pnu, y, vk, vd, opts)))
+        : ((sources["vworld.apartPrice"] = { status: "skipped", fetchedAt: at }), Promise.resolve([])),
+      settle("hub.housePrice", sources, at, hub("housePrice")),
+      settle("vworld.cadastral", sources, at, async (): Promise<ParcelGeo[]> => {
+        const s = await fetchParcelShape(parcel.pnu, vk, vd, opts);
+        return s ? [{ center: s.center, area: ringsArea(s.rings), jibun: s.jibun }] : [];
+      }),
+    ]);
+    extra = { landRegister, housePrices, apartPrices, hubHousePrices, parcelGeo: geo[0] ?? null };
+  }
+
   const profile: RegistryProfile = {
     parcel,
     fetchedAt: at,
@@ -94,6 +119,7 @@ export async function lookupParcel(parcel: Parcel, env: IntegrationEnv, opts: Lo
     landUse,
     landPrices,
     landChar,
+    ...extra,
   };
   return { profile, prefill: prefillFromRegistry(profile) };
 }

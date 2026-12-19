@@ -2,7 +2,10 @@
  * 국가공간정보센터 VWorld 속성 API (api.vworld.kr/ned/data)
  *  - getLandUseAttr        토지이용계획 (용도지역·지구·구역, 포함/저촉/접합)
  *  - getIndvdLandPriceAttr 개별공시지가
- *  - getLandCharacteristics 토지특성 (지목, 면적, 도로접면)
+ *  - getLandCharacteristics 토지특성 (지목, 면적, 도로접면, 지형)
+ *  - ladfrlList            토지(임야)대장 토지임야정보 (지목, 면적, 소유구분, 공유인수)
+ *  - getIndvdHousingPriceAttr 개별주택가격 (단독·다가구, 토지+건물 공시가격)
+ *  - getApartHousingPriceAttr 공동주택가격 (다세대 등 세대별 공시가격)
  * Key: VWORLD_API_KEY, issued for a registered domain (VWORLD_DOMAIN).
  * Field names to be confirmed with scripts/probe-apis.ts on first live run.
  */
@@ -31,7 +34,38 @@ export interface LandCharacteristicsRecord {
   area: number | null; // 토지면적
   roadSide: string | null; // 도로접면: 광대로한면, 중로각지, 소로한면, 세로(가), 세로(불), 맹지 …
   useSituation: string | null; // 토지이용상황
+  terrainHeight?: string | null; // 지형높이: 평지, 완경사 …
+  terrainShape?: string | null; // 지형형상: 세로장방, 부정형 …
   year: number | null;
+}
+
+/** 토지(임야)대장 — 소유자 이름·주소는 받지 않음 (소유구분과 공유인수만) */
+export interface LandRegisterRecord {
+  landCategory: string | null; // 지목
+  area: number | null; // 면적 ㎡
+  registerKind: string | null; // 토지대장 / 임야대장
+  ownerKind: string | null; // 소유구분: 개인, 국유지, 시·도유지, 법인 …
+  coOwners: number | null; // 공유인수
+  updatedAt: string | null; // 데이터 기준일
+}
+
+/** 개별주택가격 (주택 공시가격 = 주택의 시가표준액, 지방세법 제4조 제1항) */
+export interface HousePriceRecord {
+  year: number | null;
+  month: number | null;
+  price: number | null; // 원
+  landArea: number | null; // 산정대지면적
+  buildingArea: number | null; // 건물산정연면적
+}
+
+/** 공동주택가격 (세대별) */
+export interface ApartPriceRecord {
+  year: number | null;
+  complex: string | null;
+  dong: string | null;
+  ho: string | null;
+  exclusiveArea: number | null;
+  price: number | null;
 }
 
 async function call(op: string, container: string[], params: Record<string, string | number | undefined>, key: string | undefined, domain: string | undefined, opts: HttpOptions): Promise<Row[]> {
@@ -40,17 +74,19 @@ async function call(op: string, container: string[], params: Record<string, stri
   const data = parseJson(`${SOURCE}.${op}`, await getText(`${SOURCE}.${op}`, url, opts)) as Record<string, unknown>;
   // response: { <container>: { field: [...], totalCount, resultCode, resultMsg } }  (container names vary by op)
   // known names first, then any top-level object shaped like a result box (VWorld spellings vary by op)
-  const looksLikeBox = (v: unknown) => !!v && typeof v === "object" && ("field" in v || "resultCode" in v || "totalCount" in v);
+  const looksLikeBox = (v: unknown) => !!v && typeof v === "object" && ("field" in v || "resultCode" in v || "totalCount" in v || Object.values(v).some(Array.isArray));
   const names = [...container, ...Object.keys(data).filter((k) => !container.includes(k) && looksLikeBox(data[k]))];
   for (const c of names) {
-    const box = data[c] as { field?: unknown; resultCode?: string; resultMsg?: string } | undefined;
+    const box = data[c] as { field?: unknown; resultCode?: string; resultMsg?: string; [k: string]: unknown } | undefined;
     if (!looksLikeBox(box)) continue;
     if (!box) continue;
     if (box.resultCode && !["", "OK", "INFO-000"].includes(box.resultCode)) {
       const kind = /KEY|AUTH|INCORRECT_KEY|UNAVAILABLE_KEY/i.test(`${box.resultCode} ${box.resultMsg}`) ? "auth" : "http";
       throw new SourceError(kind, `${SOURCE}.${op}`, `${box.resultCode} ${box.resultMsg ?? ""}`);
     }
-    return asArray<Row>(box.field);
+    // 대부분 { field: [...] }, 토지임야정보는 { ladfrlVOList: [...] } 처럼 이름을 한 번 더 씀
+    const list = box.field ?? box[c] ?? Object.values(box).find(Array.isArray);
+    return asArray<Row>(list);
   }
   // explicit error envelope
   const err = (data.response ?? data.error) as { status?: string; error?: { code?: string; text?: string } } | undefined;
@@ -90,7 +126,44 @@ export async function fetchLandCharacteristics(pnu: string, year: number, key?: 
     area: num(r.lndpclAr),
     roadSide: str(r.roadSideCodeNm),
     useSituation: str(r.ladUseSittnNm),
+    terrainHeight: str(r.tpgrphHgCodeNm),
+    terrainShape: str(r.tpgrphFrmCodeNm),
     year: num(r.stdrYear),
+  }));
+}
+
+export async function fetchLandRegister(pnu: string, key?: string, domain?: string, opts: HttpOptions = {}): Promise<LandRegisterRecord[]> {
+  const rows = await call("ladfrlList", ["ladfrlVOList"], { pnu }, key, domain, opts);
+  return rows.map((r) => ({
+    landCategory: str(r.lndcgrCodeNm),
+    area: num(r.lndpclAr),
+    registerKind: str(r.regstrSeCodeNm),
+    ownerKind: str(r.posesnSeCodeNm),
+    coOwners: num(r.cnrsPsnCo),
+    updatedAt: str(r.lastUpdtDt),
+  }));
+}
+
+export async function fetchHousePrice(pnu: string, year: number, key?: string, domain?: string, opts: HttpOptions = {}): Promise<HousePriceRecord[]> {
+  const rows = await call("getIndvdHousingPriceAttr", ["indvdHousingPrices"], { pnu, stdrYear: year }, key, domain, opts);
+  return rows.map((r) => ({
+    year: num(r.stdrYear),
+    month: num(r.stdrMt),
+    price: num(r.housePc),
+    landArea: num(r.calcPlotAr ?? r.ladRegstrAr),
+    buildingArea: num(r.buldCalcTotAr ?? r.buldAllTotAr),
+  }));
+}
+
+export async function fetchApartPrice(pnu: string, year: number, key?: string, domain?: string, opts: HttpOptions = {}): Promise<ApartPriceRecord[]> {
+  const rows = await call("getApartHousingPriceAttr", ["apartHousingPrices"], { pnu, stdrYear: year }, key, domain, opts);
+  return rows.map((r) => ({
+    year: num(r.stdrYear),
+    complex: str(r.aphusNm),
+    dong: str(r.dongNm),
+    ho: str(r.hoNm),
+    exclusiveArea: num(r.prvuseAr),
+    price: num(r.pblntfPc),
   }));
 }
 
@@ -124,6 +197,27 @@ export async function fetchParcelShape(pnu: string, key?: string, domain?: strin
     throw new SourceError(/KEY|AUTH/i.test(msg) ? "auth" : "http", `${SOURCE}.cadastral`, msg);
   }
   return parcelShapeFromGeoJson(r.result?.featureCollection?.features?.[0]);
+}
+
+/**
+ * 경계 고리들의 면적(㎡). 위도·경도를 그 자리의 평면으로 펴서 신발끈 공식으로 계산.
+ * 연속지적도는 측량 성과가 아니므로 참고값 — 대장 면적과 비교하는 데만 씀.
+ */
+export function ringsArea(rings: [number, number][][]): number {
+  const R = 6371008.8;
+  let total = 0;
+  for (const ring of rings) {
+    if (ring.length < 3) continue;
+    const lat0 = (ring.reduce((s, p) => s + p[0], 0) / ring.length) * Math.PI / 180;
+    const xy = ring.map(([la, ln]) => [ln * Math.PI / 180 * R * Math.cos(lat0), la * Math.PI / 180 * R]);
+    let a = 0;
+    for (let i = 0; i < xy.length; i++) {
+      const [x1, y1] = xy[i]!; const [x2, y2] = xy[(i + 1) % xy.length]!;
+      a += x1! * y2! - x2! * y1!;
+    }
+    total += Math.abs(a) / 2;
+  }
+  return Math.round(total * 10) / 10;
 }
 
 /** GeoJSON Polygon/MultiPolygon (경도, 위도) → Leaflet 순서 [위도, 경도] 바깥 고리 */

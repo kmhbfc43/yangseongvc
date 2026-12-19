@@ -102,6 +102,34 @@ export const VW_CHAR = {
     totalCount: "1",
   },
 };
+/* 일괄 불러오기 (토지대장·주택가격·지적 경계) — 값은 가상 */
+export const VW_LADFRL = {
+  ladfrlVOList: {
+    ladfrlVOList: [{ pnu: "1165010200102750004", ldCodeNm: "서울특별시 서초구 양재동", mnnmSlno: "275-4", regstrSeCodeNm: "토지대장", lndcgrCodeNm: "대", lndpclAr: "298.4", posesnSeCodeNm: "개인", cnrsPsnCo: "3", lastUpdtDt: "2026-11-30" }],
+    totalCount: "1", numOfRows: "100", pageNo: "1",
+  },
+};
+export const VW_HOUSE_EMPTY = { indvdHousingPrices: { field: [], totalCount: "0" } };
+export const VW_HOUSE = { indvdHousingPrices: { field: [{ pnu: "1165010200102750004", stdrYear: "2026", stdrMt: "01", housePc: "812000000", calcPlotAr: "298.4", buldCalcTotAr: "559.42" }], totalCount: "1" } };
+export const VW_APART = {
+  apartHousingPrices: {
+    field: [
+      { pnu: "1165010200102750004", stdrYear: "2025", aphusNm: "양재빌라", dongNm: "", hoNm: "402", prvuseAr: "41.2", pblntfPc: "301000000" },
+      { pnu: "1165010200102750004", stdrYear: "2025", aphusNm: "양재빌라", dongNm: "", hoNm: "501", prvuseAr: "41.8", pblntfPc: "305000000" },
+    ],
+    totalCount: "2",
+  },
+};
+export const HUB_HSPRC = hub([{ dongNm: "", hoNm: "", hsprc: "300000000", stdDay: "20250101" }]);
+/** 10m × 10m 정사각형 근처 (양재동) */
+const sq = (lat: number, lng: number, m: number) => {
+  const dLat = m / 111_195, dLng = m / (111_195 * Math.cos((lat * Math.PI) / 180));
+  return [[[lng, lat], [lng + dLng, lat], [lng + dLng, lat + dLat], [lng, lat + dLat], [lng, lat]]];
+};
+export const VW_CADASTRAL = (sizeM = 17.27) => ({
+  response: { status: "OK", result: { featureCollection: { features: [{ geometry: { type: "Polygon", coordinates: sq(37.4706, 127.0381, sizeM) }, properties: { pnu: "1165010200102750004", jibun: "275-4대" } }] } } },
+});
+
 export const VW_KEY_ERROR = { response: { status: "ERROR", error: { code: "INCORRECT_KEY", text: "인증키 정보가 올바르지 않습니다." } } };
 
 /** URL-routing fake fetch. Unmatched URLs fail loudly so tests never hit the network. */
@@ -126,4 +154,9 @@ export const HAPPY_ROUTES = (year: number): [RegExp, string | object | ((u: stri
   [/getLandUseAttr/, VW_LANDUSE],
   [/getIndvdLandPriceAttr/, (u) => (u.includes(`stdrYear=${year}`) ? VW_PRICE_EMPTY : VW_PRICE)],
   [/getLandCharacteristics/, VW_CHAR],
+  [/ladfrlList/, VW_LADFRL],
+  [/getIndvdHousingPriceAttr/, VW_HOUSE],
+  [/getApartHousingPriceAttr/, (u) => (u.includes(`stdrYear=${year}`) ? { apartHousingPrices: { field: [], totalCount: "0" } } : VW_APART)],
+  [/getBrHsprcInfo/, HUB_HSPRC],
+  [/LP_PA_CBND_BUBUN/, VW_CADASTRAL()],
 ];

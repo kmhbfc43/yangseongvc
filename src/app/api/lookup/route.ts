@@ -2,6 +2,7 @@ import { z } from "zod";
 import { supabaseForRequest } from "@/lib/supabase/server";
 import { integrationEnv } from "@/server/config";
 import { lookupParcel } from "@/server/lookup";
+import { registryBundle } from "@/domain";
 import { body, fail, ok } from "@/server/http";
 import { enforce } from "@/server/rateLimit";
 import { ParcelSchema } from "@/server/schemas";
@@ -21,6 +22,6 @@ export async function POST(req: Request) {
     enforce(req, signedIn ? "lookup-user" : "lookup", signedIn ? 100 : 15);
     const { parcel } = await body(req, z.object({ parcel: ParcelSchema }));
     const { prefill, profile } = await lookupParcel(parcel, integrationEnv());
-    return ok({ prefill, sources: profile.sources });
+    return ok({ prefill, sources: profile.sources, bundle: registryBundle(profile, prefill) });
   } catch (e) { return fail(e); }
 }

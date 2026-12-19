@@ -52,7 +52,8 @@ LEGAL_REVIEW.md      checklist for the licensed architect
 | POST | /api/cases/:id/stage | parties | `{to, note?, filedAt?}` |
 | GET | /api/address?q= | anyone | 도로명주소 search → candidates + parcel codes (PNU) |
 | POST | /api/lookup | signed-in | registry preview for a parcel (nothing stored) |
-| POST | /api/cases/:id/registry | parties | pull 건축물대장·토지 data, store immutable snapshot, return prefill |
+| POST | /api/cases/:id/registry | parties | 공공자료 일괄 불러오기: 건축물대장·토지(임야)대장·토지이용계획·지적 경계·공시지가·주택가격, store immutable snapshot, return prefill + five-section bundle |
+| GET | /api/cases/:id/registry | parties | latest snapshot as prefill + bundle (no new calls), or null |
 | GET | /api/my-cases | anyone | citizen: cases from this browser's cookie + signed-in account |
 | POST | /api/cases/:id/withdraw | applicant | withdraw before contract (cookie token or account) |
 | POST | /api/me/link-cases | signed-in | move cookie cases into the account (setting `link_anonymous_cases_on_login`) |
