@@ -11,6 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/check", 0.9),
     page("/diagnosis", 0.8),
     page("/calc", 0.7),
+    page("/guide", 0.8),
     page("/qna", 0.8),
     ...QNA.map((x) => ({ url: abs(`/qna/${x.id}`), lastModified: new Date(x.updated), changeFrequency: "monthly" as const, priority: 0.6 })),
     page("/offices", 0.5),

@@ -19,7 +19,7 @@ npm run dev          # local app (needs .env.local for Supabase-backed pages)
 npm run probe        # live public-API check — needs real keys and network access to the API hosts
 ```
 
-Before you finish a change: `npm run typecheck && npm test`, both green.
+Before you finish a change: `npm run typecheck && npm test`, both green. The **CI / check** GitHub Actions job (`.github/workflows/ci.yml`) runs the same on every PR and push to `main`.
 
 ## Where things live
 
@@ -30,9 +30,13 @@ Before you finish a change: `npm run typecheck && npm test`, both green.
 - `src/integrations/` — clients for juso (`business.juso.go.kr`), 건축HUB (`apis.data.go.kr`), VWorld (`api.vworld.kr`).
   Response shapes are documented in `DATA_PROFILE.md`. Tests use fixtures in `tests/fixtures/`; never commit `tests/fixtures/live/`.
 - `src/server/` — zod validation, service functions, error mapping. `src/app/api/` routes stay thin wrappers over these.
-- `supabase/migrations/` — schema, RLS, RPCs. Add a **new** timestamped migration; never edit one that was already applied.
+- `supabase/migrations/` — schema, RLS, RPCs. Add a **new** migration named with the real time (`YYYYMMDDHHMMSS_name.sql`); never edit one that was already applied.
 - `src/demo/` — demo mode (cookie `demo=1`): admin/architect/my screens read in-browser sample data and never touch the DB.
   Sample data stays anonymised (예시 건축사사무소 A~C, 소유자 A~D, 인천 강화군 addresses). If you change its shape, bump the stored data version.
+
+## Working alongside other agents
+
+Other Claude sessions push to this repo at the same time — read `docs/AGENT_COLLABORATION.md`. In short: start from the latest `main`, keep PRs small, put new styles in a per-feature CSS file instead of appending to `globals.css`, and name migrations with the real time (`YYYYMMDDHHMMSS_name.sql`, unique — `tests/db/migrations.test.ts` checks).
 
 ## Rules that must not break
 

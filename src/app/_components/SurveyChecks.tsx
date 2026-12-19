@@ -129,38 +129,3 @@ export function SurveyCheckTable({ form, picks, set, save }: { form: FormState }
     </>
   );
 }
-
-/** 건축사 확인 항목 (현장조사서 칸이 없는 것): 확인 √ + 필요하면 메모 */
-export const MANUAL_CHECKS: { id: string; label: string; basis: string }[] = [
-  { id: "m.done2023", label: "2023.12.31 이전 완공 증빙 확보 (항공사진·로드뷰 촬영일 등)", basis: "법 제3조 제1항" },
-  { id: "m.measure", label: "위반 부분 실측 (발코니 확장 포함, 다세대는 세대별 전용면적)", basis: "법 제3조 제1항 제1호" },
-  { id: "m.resi50", label: "주거용 비율 50% 이상 (층별 용도 확인)", basis: "법 제2조 제1항 제2호" },
-  { id: "m.landRight", label: "대지 사용 권리 (소유 또는 사용 동의)", basis: "법 제6조" },
-  { id: "m.unpaid", label: "체납 과태료·이행강제금 여부 확인", basis: "법 제6조 제1항 제4호" },
-  { id: "m.ngsFire", label: "근린생활시설 주택 사용 시 피난·방화·소방 기준", basis: "법 제6조 제1항 제3호" },
-  { id: "m.parking", label: "주차장 설치 또는 설치비 납부 대상 여부", basis: "법 제7조" },
-];
-
-export function ManualCheckTable({ picks, set }: ReturnType<typeof useCheckPicks>) {
-  return (
-    <table className="t sheet-t ck">
-      <thead><tr><th>항목</th><th>근거 · 메모</th><th style={{ width: 54 }}>확인</th></tr></thead>
-      <tbody>
-        {MANUAL_CHECKS.map((m) => {
-          const p = picks[m.id] ?? {};
-          return (
-            <tr key={m.id}>
-              <td>{m.label}</td>
-              <td>
-                <div className="small muted">{m.basis}</div>
-                <input className="ck-text no-print" type="text" value={p.note ?? ""} placeholder="메모 (필요하면)" onChange={(e) => set(m.id, { ...p, note: e.target.value, done: p.done || !!e.target.value.trim() })} />
-                {p.note?.trim() && <div className="print-only ck-print">{p.note}</div>}
-              </td>
-              <td className="sheet-box"><button type="button" className="ck-box" aria-pressed={!!p.done} aria-label={`${m.label} 확인`} onClick={() => set(m.id, { ...p, done: !p.done })}>{p.done ? "☑" : "☐"}</button></td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}

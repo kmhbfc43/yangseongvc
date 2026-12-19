@@ -17,7 +17,7 @@ export interface Rule<T> {
   note?: string;
 }
 
-export const RULES_VERSION = "2026-12-10.2";
+export const RULES_VERSION = "2026-12-19.1";
 
 export const RULES = {
   // ── 특정건축물 정리에 관한 특별조치법 (법률 제21820호) ─────────────────────────
@@ -181,6 +181,25 @@ export const RULES = {
     source: "지방세법 제17조 (취득가액 50만원 이하 면세점)",
     status: "statute",
   } as Rule<number>,
+
+  // ── 시·군·구 조례 (주소의 시·군 이름으로 찾음) ─────────────────────────────
+  localOrdinances: {
+    value: {
+      부천시: { detachedFloorAreaMax: 330, parkingCostReduction: 0.5 },
+    } as Record<string, { detachedFloorAreaMax?: number; parkingCostReduction?: number }>,
+    source: "부천시 원미구 「특정건축물 정리법 안내」 안내문 (2026.12): 단독주택 330㎡ 이하(부천시 조례로 확대), 주차장 설치 의무가 생기면 비용 50% 감액",
+    status: "official",
+    note: "조례 원문 대조 전. 주차장 50% 감액은 아직 비용 계산에 넣지 않음 (LEGAL_REVIEW J4)",
+  } as Rule<Record<string, { detachedFloorAreaMax?: number; parkingCostReduction?: number }>>,
 } as const;
+
+/** 주소에 든 시·군 이름으로 그 지자체 조례 값을 찾음 (예: "경기도 부천시 원미구 …" → 부천시) */
+export function localOrdinance(address: string | null | undefined): { name: string; detachedFloorAreaMax?: number; parkingCostReduction?: number } | null {
+  if (!address) return null;
+  for (const [name, v] of Object.entries(RULES.localOrdinances.value)) {
+    if (address.split(/\s+/).includes(name)) return { name, ...v };
+  }
+  return null;
+}
 
 export type ViolationRateKey = keyof typeof RULES.penaltyRates.value;

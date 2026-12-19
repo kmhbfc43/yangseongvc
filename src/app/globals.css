@@ -735,6 +735,14 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .ck-text { width: 100%; margin-top: 6px; padding: 5px 8px; font-size: 13px; }
 .ck-box { border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--ink); padding: 2px; }
 .ck-print { font-size: 13px; }
+.permit-crit { margin: 0; padding-left: 16px; font-size: 13px; }
+.permit-crit li { margin: 1px 0; }
+.permit-opts { white-space: nowrap; }
+.ck-opt { display: block; border: 1px solid var(--line, #ddd); background: none; border-radius: 6px; padding: 3px 8px; margin: 0 0 4px; font-size: 13px; cursor: pointer; color: var(--muted); text-align: left; width: 100%; }
+.ck-opt.on { color: var(--ink); font-weight: 600; }
+.ck-opt.on.ok { border-color: #2e7d4f; } .ck-opt.on.bad { border-color: #c0392b; } .ck-opt.on.warn { border-color: #d68910; }
+.consent-form h3 { margin: 14px 0 4px; font-size: 15px; }
+@media print { .ck-opt { border: 0; padding: 0; margin: 0; } .consent-form { font-size: 12px; } }
 @media print { .ck-box { font-size: 16px; } .ck-pill { border: 1px solid currentColor; } }
 /* ── 산정식과 산정근거 (CalcBasis) ── */
 .calc-basis h3 { display: flex; align-items: baseline; gap: 8px; font-size: 16px; margin: 22px 0 6px; }
@@ -838,3 +846,16 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .fee-form { margin-top: 10px; }
 .fee-form .f { margin-bottom: 8px; }
 .case.offer { border-color: var(--warn); }
+
+/* /guide 한눈에 보기 */
+.guide-big { display: block; font-size: 26px; font-weight: 800; margin: 4px 0; }
+.guide-period { background: #13305e; color: #fff; }
+.guide-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0; }
+.guide-tiles > div { border: 1px solid var(--line); border-top: 4px solid #13305e; border-radius: 8px; padding: 10px; text-align: center; }
+.guide-tiles small { color: var(--muted); }
+.guide-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.guide-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 0; list-style: none; counter-reset: s; }
+.guide-steps li { background: #f3f6f9; border-radius: 8px; padding: 10px; font-size: 13px; counter-increment: s; }
+.guide-steps li strong { display: block; font-size: 15px; margin-bottom: 4px; }
+.guide-steps li strong::before { content: counter(s) " "; color: #13305e; }
+@media (max-width: 640px) { .guide-tiles, .guide-cols, .guide-steps { grid-template-columns: 1fr; } .guide-big { font-size: 22px; } }
