@@ -37,6 +37,13 @@ const DB_ERRORS: Record<string, [number, string]> = {
   cannot_withdraw_application: [409, "이미 처리된 신청입니다."],
   manual_assignment: [409, "지금은 관리자가 배정합니다. 수임 신청을 해 주세요."],
   invite_invalid: [400, "초대 코드가 맞지 않거나 이미 쓰였거나 기한(7일)이 지났습니다."],
+  offer_not_pending: [409, "이미 처리되었거나 취소된 배정 요청입니다."],
+  offer_expired: [409, "수락 기한이 지난 배정 요청입니다. 관리자에게 다시 요청해 달라고 해 주세요."],
+  fee_request_not_allowed: [409, "건축사가 계약을 제안한 뒤, 서명 전에만 보수 조정을 요청할 수 있습니다."],
+  fee_request_empty: [400, "희망 금액이나 사유를 적어 주세요."],
+  fee_request_open: [409, "이미 보낸 조정 요청에 건축사가 아직 답하지 않았습니다."],
+  fee_request_limit: [429, "보수 조정 요청 횟수를 모두 썼습니다. 건축사사무소와 전화로 협의해 주세요."],
+  no_open_fee_request: [409, "답할 조정 요청이 없습니다."],
   last_member: [409, "사무소의 마지막 한 명은 나갈 수 없습니다. 탈퇴는 관리자에게 요청하세요."],
   // Postgres refusal for a role with no table access (e.g. a signed-out visitor opening a case)
   "permission denied": [403, "권한이 없습니다. 로그인 상태를 확인해 주세요."],

@@ -63,7 +63,17 @@ export interface CitizenCase {
   filedAt: string | null; locked: boolean; createdAt: string; via: "cookie" | "account";
   /** 건축사 현장조사 기준 예상 부담금 (저장된 경우) */
   estimateTotal: number | null;
+  /** 계약 전 보수 조정 요청 내역 (회차 순) */
+  feeRequests: FeeRequest[];
 }
+
+/** 계약 전 보수 조정 요청 한 회차 */
+export interface FeeRequest {
+  round: number; proposed_fee_krw: number; requested_fee_krw: number | null; reason: string | null;
+  status: "open" | "answered" | "closed"; created_at: string; answered_at: string | null;
+  answer_fee_krw: number | null; answer_note: string | null;
+}
+export const FEE_REQUEST_COLS = "round, proposed_fee_krw, requested_fee_krw, reason, status, created_at, answered_at, answer_fee_krw, answer_note";
 
 /** 쿠키로 접수한 사건 + 로그인 계정의 사건 */
 export async function listCitizenCases(sb: Supabase) {
@@ -79,8 +89,12 @@ export async function listCitizenCases(sb: Supabase) {
     id: r.case_id, caseNo: r.case_no, stage: r.stage, address: r.address, buildingType: r.building_type,
     officeName: r.office_name, officePhone: r.office_phone, contractFee: r.contract_fee, contractScope: r.contract_scope,
     architectSigned: r.architect_signed, citizenSigned: r.citizen_signed, filedAt: r.filed_at, locked: r.locked,
-    createdAt: r.created_at, via: "cookie", estimateTotal: typeof r.estimate?.total === "number" ? r.estimate.total : null,
+    createdAt: r.created_at, via: "cookie", estimateTotal: typeof r.estimate?.total === "number" ? r.estimate.total : null, feeRequests: [],
   }));
+  if (viaCookie.some((c) => c.architectSigned)) {
+    const reqs = unwrap(await sb.rpc("get_fee_requests_by_tokens", { p_tokens: tokens })) as (FeeRequest & { case_id: string })[];
+    for (const c of viaCookie) c.feeRequests = reqs.filter((r) => r.case_id === c.id).map(({ case_id: _c, ...r }) => r);
+  }
 
   const user = (await sb.auth.getUser()).data.user;
   let viaAccount: CitizenCase[] = [];
@@ -103,8 +117,13 @@ export async function listCitizenCases(sb: Supabase) {
       contractFee: r.contracts?.fee_krw ?? null, contractScope: r.contracts?.scope ?? null,
       architectSigned: !!r.contracts?.architect_signed_at, citizenSigned: !!r.contracts?.citizen_signed_at,
       filedAt: r.filed_at, locked: r.locked, createdAt: r.created_at, via: "account",
-      estimateTotal: typeof r.estimate?.total === "number" ? r.estimate.total : null,
+      estimateTotal: typeof r.estimate?.total === "number" ? r.estimate.total : null, feeRequests: [],
     }));
+    const signedIds = viaAccount.filter((c) => c.architectSigned).map((c) => c.id);
+    if (signedIds.length) {
+      const reqs = unwrap(await sb.from("fee_change_requests").select(`case_id, ${FEE_REQUEST_COLS}`).in("case_id", signedIds).order("round")) as unknown as (FeeRequest & { case_id: string })[];
+      for (const c of viaAccount) c.feeRequests = reqs.filter((r) => r.case_id === c.id).map(({ case_id: _c, ...r }) => r);
+    }
   }
   const settings = unwrap(await sb.rpc("public_settings")) as { link_anonymous_cases_on_login: boolean };
   const unlinkedCookie = user ? cookieRows.length : 0;
@@ -139,13 +158,14 @@ export async function listMyCases(sb: Supabase) {
 export async function getCase(sb: Supabase, id: string) {
   const c = unwrap(await sb.from("cases").select("*").eq("id", id).maybeSingle());
   if (!c) throw new Error("not_found");
-  const [contact, contract, files, log] = await Promise.all([
+  const [contact, contract, files, log, feeRequests] = await Promise.all([
     sb.from("case_contacts").select("*").eq("case_id", id).maybeSingle(),
     sb.from("contracts").select("*").eq("case_id", id).maybeSingle(),
     sb.from("case_files").select("*").eq("case_id", id).order("created_at"),
     sb.from("audit_log").select("at, action, detail").eq("case_id", id).order("id", { ascending: false }).limit(50),
+    sb.from("fee_change_requests").select(FEE_REQUEST_COLS).eq("case_id", id).order("round"),
   ]);
-  return { case: c, contact: contact.data, contract: contract.data, files: files.data ?? [], log: log.data ?? [] };
+  return { case: c, contact: contact.data, contract: contract.data, files: files.data ?? [], log: log.data ?? [], feeRequests: (feeRequests.data ?? []) as unknown as FeeRequest[] };
 }
 
 export async function listOpenCalls(sb: Supabase) {
@@ -209,6 +229,18 @@ export function previewEstimate(i: { eligibility?: z.infer<typeof EligibilitySch
 
 export async function proposeContract(sb: Supabase, caseId: string, i: z.infer<typeof ContractSchema>) {
   unwrap(await sb.rpc("propose_contract", { p_case: caseId, p_fee: i.feeKrw, p_scope: i.scope, p_terms_version: i.termsVersion }));
+}
+
+/** 소유자: 계약 전 보수 조정 요청 (쿠키 접수면 토큰으로) */
+export async function requestFeeChange(sb: Supabase, caseId: string, i: { feeKrw?: number | null; reason?: string }) {
+  const t = await tokenFor(caseId);
+  if (t) return unwrap(await sb.rpc("request_fee_change_by_token", { p_case: caseId, p_token: t, p_fee: i.feeKrw ?? null, p_reason: i.reason ?? null }));
+  return unwrap(await sb.rpc("request_fee_change", { p_case: caseId, p_fee: i.feeKrw ?? null, p_reason: i.reason ?? null }));
+}
+
+/** 건축사: 조정 요청에 답 (newFeeKrw 없으면 현재 금액 유지) */
+export async function answerFeeRequest(sb: Supabase, caseId: string, i: { newFeeKrw?: number | null; note?: string }) {
+  unwrap(await sb.rpc("answer_fee_request", { p_case: caseId, p_new_fee: i.newFeeKrw ?? null, p_note: i.note ?? null }));
 }
 
 export async function signContract(sb: Supabase, caseId: string, feeSeen: number) {

@@ -406,7 +406,7 @@ footer.site-foot p { margin: 4px 0; }
 .code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 22px; letter-spacing: 0.18em; font-weight: 700; color: var(--ink);
   background: var(--stamp-soft); border: 1px dashed #d9b53a; border-radius: 8px; padding: 6px 12px; display: inline-block; }
 .assign { background: #f9fbfc; border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 6px; min-width: 300px; }
-.assign .row { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.assign .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 10px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .assign .row:last-child { border-bottom: 0; }
 @media (max-width: 560px) { .facts { grid-template-columns: 1fr; } .facts dt { margin-top: 6px; } }
 @media (max-width: 560px) { .tabs { padding: 0; } .tabs button { padding: 8px 10px 7px; font-size: 13px; } }
@@ -838,6 +838,14 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
   nav.top .links { gap: 6px 10px; font-size: 14.5px; }
 }
 .sv-cands { display: block; } .sv-cands .btn.link.on { font-weight: 700; text-decoration: none; color: var(--ink); }
+
+/* 보수 협의 (FeeTalk) */
+.fee-talk { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.fee-talk ol { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 8px; }
+.fee-answer { margin: 3px 0 0 10px; padding-left: 8px; border-left: 2px solid var(--line); }
+.fee-form { margin-top: 10px; }
+.fee-form .f { margin-bottom: 8px; }
+.case.offer { border-color: var(--warn); }
 
 /* /guide 한눈에 보기 */
 .guide-big { display: block; font-size: 26px; font-weight: 800; margin: 4px 0; }

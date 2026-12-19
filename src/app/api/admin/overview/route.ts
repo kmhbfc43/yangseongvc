@@ -11,7 +11,7 @@ export async function GET() {
     const me = await getMe(sb);
     if (!me.user) throw new Error("auth_required");
     if (me.role !== "admin") throw new Error("admin_only");
-    const [settings, offices, cases, applications] = await Promise.all([
+    const [settings, offices, cases, applications, offers, feeRequests] = await Promise.all([
       sb.from("app_settings").select("key, value, description, updated_at").order("key"),
       sb.from("offices").select("id, name, representative_name, architect_license_no, office_reg_no, address, phone, service_sigungu, intro, status, dispatch_enabled, is_operator, partner_terms_version, partner_terms_accepted_at, created_at").order("created_at", { ascending: false }),
       sb.from("cases")
@@ -21,7 +21,12 @@ export async function GET() {
       sb.from("case_applications")
         .select("id, case_id, office_id, note, est_fee_krw, earliest_visit, status, created_at")
         .eq("status", "pending").order("created_at"),
+      // 배정 요청: 대기 중 + 최근 30일 결과 (거절 사유 확인용)
+      sb.from("assignment_offers")
+        .select("id, case_id, office_id, note, expires_at, status, created_at, decided_at, decline_reason")
+        .gte("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString()).order("created_at", { ascending: false }).limit(500),
+      sb.from("fee_change_requests").select("case_id, round, requested_fee_krw, created_at").eq("status", "open"),
     ]);
-    return ok({ settings: unwrap(settings), offices: unwrap(offices), cases: unwrap(cases), applications: unwrap(applications) });
+    return ok({ settings: unwrap(settings), offices: unwrap(offices), cases: unwrap(cases), applications: unwrap(applications), offers: unwrap(offers), feeRequests: unwrap(feeRequests) });
   } catch (e) { return fail(e); }
 }

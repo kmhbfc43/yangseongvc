@@ -17,6 +17,10 @@ type Office = {
   partner_terms_version: string | null; partner_terms_accepted_at: string | null;
 };
 type Application = { id: string; case_id: string; office_id: string; note: string | null; est_fee_krw: number | null; earliest_visit: string | null; status: string; created_at: string };
+type Offer = { id: string; case_id: string; office_id: string; note: string | null; expires_at: string; status: "pending" | "accepted" | "declined" | "expired" | "cancelled"; created_at: string; decided_at: string | null; decline_reason: string | null };
+type OpenFeeRequest = { case_id: string; round: number; requested_fee_krw: number | null; created_at: string };
+/** 대기 중이어도 기한이 지났으면 만료로 봄 (DB는 수락할 때 기한을 다시 확인) */
+const offerState = (f: Offer) => (f.status === "pending" && new Date(f.expires_at).getTime() < Date.now() ? "expired" : f.status);
 type Case = {
   id: string; case_no: string; stage: Stage; address: string; sigungu: string | null; building_type: string | null;
   violation_summary: string | null; est_violation_area: number | null; completed_by_cutoff: string | null;
@@ -25,7 +29,7 @@ type Case = {
   offices: { name: string } | null; case_contacts: { owner_name: string; owner_phone: string } | null;
   contracts: { citizen_signed_at: string | null } | null;
 };
-type Data = { settings: Setting[]; offices: Office[]; cases: Case[]; applications: Application[] };
+type Data = { settings: Setting[]; offices: Office[]; cases: Case[]; applications: Application[]; offers: Offer[]; feeRequests: OpenFeeRequest[] };
 
 const SETTING_LABEL: Record<string, string> = {
   office_auto_approve: "건축사사무소 자동 승인",
@@ -33,6 +37,26 @@ const SETTING_LABEL: Record<string, string> = {
   link_anonymous_cases_on_login: "비로그인 접수 사건을 로그인 계정으로 옮기기 허용",
   case_auto_assign: "상담 요청 자동 배정",
 };
+const NUMBER_SETTING: Record<string, { label: string; unit: string; min: number; max: number }> = {
+  offer_response_hours: { label: "배정 요청 수락 기한", unit: "시간", min: 1, max: 720 },
+  fee_change_max_requests: { label: "보수 조정 요청 횟수 (사건당, 0 = 제한 없음)", unit: "회", min: 0, max: 20 },
+};
+
+function NumberSetting({ s, busy, act }: { s: Setting; busy: string; act: (k: string, fn: () => Promise<unknown>) => void }) {
+  const meta = NUMBER_SETTING[s.key]!;
+  const [v, setV] = useState(String(s.value));
+  return (
+    <div className="toggle">
+      <div><strong>{meta.label}</strong><div className="d">{s.description}</div></div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" }}>
+        <input type="number" min={meta.min} max={meta.max} value={v} onChange={(e) => setV(e.target.value)} style={{ width: 80, padding: "5px 6px" }} aria-label={meta.label} />
+        <span className="small muted">{meta.unit}</span>
+        <button className="btn small ghost" disabled={!!busy || v === String(s.value) || v === ""}
+          onClick={() => act(s.key, () => api("/api/admin/settings", { body: { key: s.key, value: Number(v) } }))}>저장</button>
+      </div>
+    </div>
+  );
+}
 const TYPE: Record<string, string> = { multi_unit: "다세대", multi_household: "다가구", detached: "단독" };
 const VERDICT: Record<string, string> = { eligible: "대상", ineligible: "비대상", needs_review: "확인 필요" };
 // claimed / contracted happen only through claim and contract signing
@@ -40,12 +64,21 @@ const VERDICT: Record<string, string> = { eligible: "대상", ineligible: "비�
 const ADMIN_TARGETS = (s: Stage) => nextStages(s, "admin").filter((t) => t !== "claimed" && !(t === "contracted" && s === "claimed") && !(s === "claimed" && t === "submitted"));
 
 /** 배정 대기·계약 전 사건의 배정 패널: 신청한 사무소, 운영 사무소, 다른 승인 사무소 */
-function AssignPanel({ c, apps, offices, busy, act }: { c: Case; apps: Application[]; offices: Office[]; busy: string; act: (k: string, fn: () => Promise<unknown>) => void }) {
+function AssignPanel({ c, apps, offers, offices, busy, act }: { c: Case; apps: Application[]; offers: Offer[]; offices: Office[]; busy: string; act: (k: string, fn: () => Promise<unknown>) => void }) {
   const [open, setOpen] = useState(false);
   const [other, setOther] = useState("");
   const byId = new Map(offices.map((o) => [o.id, o]));
   const operator = offices.find((o) => o.is_operator && o.status === "approved");
   const others = offices.filter((o) => o.status === "approved" && o.id !== c.office_id && !apps.some((a) => a.office_id === o.id));
+  const pendingOffer = offers.find((f) => offerState(f) === "pending");
+  const pastOffers = offers.filter((f) => f !== pendingOffer && offerState(f) !== "accepted").slice(0, 3);
+  /** 신청 안 한 사무소: 미배정 사건은 '배정 요청'(사무소가 수락해야 배정), 이미 배정된 사건의 재배정은 바로 */
+  const request = (officeId: string) => {
+    const name = byId.get(officeId)?.name ?? "";
+    const note = window.prompt(`${name}에 배정을 요청합니다. 사무소가 수락하면 배정되고 소유자 연락처가 열립니다.\n사무소에 보낼 메모 (선택)`, "");
+    if (note === null) return;
+    act(c.id, () => api(`/api/admin/cases/${c.id}/offer`, { body: { officeId, ...(note.trim() ? { note: note.trim() } : {}) } }));
+  };
   const assign = (officeId: string) => {
     const name = byId.get(officeId)?.name ?? "";
     const msg = c.office_id ? `${josa(c.case_no, "을/를")} ${c.offices?.name}에서 ${josa(name, "으로/로")} 재배정합니다. 이전 사무소가 낸 계약 제안은 지워집니다.` : `${josa(c.case_no, "을/를")} ${name}에 배정합니다. 그 사무소에 소유자 연락처가 열립니다.`;
@@ -55,9 +88,26 @@ function AssignPanel({ c, apps, offices, busy, act }: { c: Case; apps: Applicati
     <div>
       {c.offices?.name ?? <span className="muted">미배정</span>}
       {apps.length > 0 && <div><span className="pill warn" style={{ marginLeft: 0 }}>신청 {apps.length}</span></div>}
+      {pendingOffer && <div><span className="pill" style={{ marginLeft: 0 }}>요청 중: {byId.get(pendingOffer.office_id)?.name ?? "?"}</span></div>}
       <div><button className="btn link small" onClick={() => setOpen(!open)}>{open ? "닫기" : c.office_id ? "재배정" : "배정"}</button></div>
       {open && (
         <div className="assign">
+          {pendingOffer && (
+            <div className="row">
+              <div className="small">
+                <strong>{byId.get(pendingOffer.office_id)?.name ?? "?"}</strong> <span className="pill">수락 대기</span>
+                <div className="muted">요청 {fmtDateTime(pendingOffer.created_at)} · 기한 {fmtDateTime(pendingOffer.expires_at)}</div>
+                {pendingOffer.note && <div style={{ whiteSpace: "pre-wrap" }}>{pendingOffer.note}</div>}
+              </div>
+              <button className="btn small ghost" disabled={!!busy} onClick={() => { if (window.confirm("배정 요청을 취소합니다.")) act(pendingOffer.id, () => api(`/api/admin/offers/${pendingOffer.id}/cancel`, { body: {} })); }}>요청 취소</button>
+            </div>
+          )}
+          {pastOffers.map((f) => (
+            <div className="row small muted" key={f.id}>
+              {byId.get(f.office_id)?.name ?? "?"} · {{ declined: "거절", expired: "기한 지남", cancelled: "취소", pending: "", accepted: "" }[offerState(f)]} {f.decided_at ? fmtDateTime(f.decided_at) : fmtDateTime(f.expires_at)}
+              {f.decline_reason && <> · &ldquo;{f.decline_reason}&rdquo;</>}
+            </div>
+          ))}
           {apps.map((a) => {
             const o = byId.get(a.office_id);
             return (
@@ -84,7 +134,9 @@ function AssignPanel({ c, apps, offices, busy, act }: { c: Case; apps: Applicati
               <option value="">신청 안 한 다른 사무소…</option>
               {others.filter((o) => !o.is_operator).map((o) => <option key={o.id} value={o.id}>{o.name}{o.dispatch_enabled ? "" : " (수임 중지)"}</option>)}
             </select>
-            <button className="btn small ghost" disabled={!!busy || !other} onClick={() => assign(other)}>배정</button>
+            {c.office_id
+              ? <button className="btn small ghost" disabled={!!busy || !other} onClick={() => assign(other)}>재배정</button>
+              : <button className="btn small ghost" disabled={!!busy || !other} onClick={() => request(other)} title="사무소가 수락하면 배정됩니다">배정 요청</button>}
           </div>
         </div>
       )}
@@ -135,7 +187,7 @@ export default function AdminHome() {
   return (
     <>
       {error && <div className="note bad">{error}</div>}
-      <p className="sub">배정 대기 상담 <strong>{waiting}</strong>건 · 수임 신청 <strong>{data.applications.length}</strong>건 · 승인 대기 사무소 <strong>{pending}</strong>곳</p>
+      <p className="sub">배정 대기 상담 <strong>{waiting}</strong>건 · 수임 신청 <strong>{data.applications.length}</strong>건 · 배정 요청 수락 대기 <strong>{data.offers.filter((f) => offerState(f) === "pending").length}</strong>건 · 보수 조정 요청 <strong>{data.feeRequests.length}</strong>건 · 승인 대기 사무소 <strong>{pending}</strong>곳</p>
       {!hasOperator && <div className="note warn">운영 사무소가 지정되지 않았습니다. 대표 건축사 사무소를 등록·승인한 뒤 아래 사무소 목록에서 &lsquo;운영 사무소로 지정&rsquo;을 누르세요.</div>}
       {termsVersion && termsVersion !== PARTNER_TERMS_VERSION && <div className="note bad">DB의 참여 약관 버전({termsVersion})과 화면의 약관 버전({PARTNER_TERMS_VERSION})이 다릅니다. 개발자에게 알려 주세요.</div>}
 
@@ -166,8 +218,9 @@ export default function AdminHome() {
                     <td className="num">{sc?.estimate ? won(sc.estimate.total) : "-"}{sc?.eligibility && <div className="small muted">{VERDICT[sc.eligibility.verdict]}</div>}</td>
                     <td style={{ minWidth: 120 }}>
                       {(c.stage === "submitted" || (c.stage === "claimed" && !c.contracts?.citizen_signed_at)) && !c.locked
-                        ? <AssignPanel c={c} apps={data.applications.filter((x) => x.case_id === c.id)} offices={data.offices} busy={busy} act={act} />
+                        ? <AssignPanel c={c} apps={data.applications.filter((x) => x.case_id === c.id)} offers={data.offers.filter((x) => x.case_id === c.id)} offices={data.offices} busy={busy} act={act} />
                         : c.offices?.name ?? <span className="muted">미배정</span>}
+                      {(() => { const r = data.feeRequests.find((x) => x.case_id === c.id); return r ? <div><span className="pill warn" style={{ marginLeft: 0 }}>보수 조정 요청{r.requested_fee_krw != null ? ` ${won(r.requested_fee_krw)}` : ""}</span></div> : null; })()}
                     </td>
                     <td style={{ whiteSpace: "nowrap" }}>
                       {targets.length > 0 && (
@@ -240,6 +293,7 @@ export default function AdminHome() {
             </label>
           </div>
         ))}
+        {data.settings.filter((s) => NUMBER_SETTING[s.key]).map((s) => <NumberSetting key={`${s.key}-${String(s.value)}`} s={s} busy={busy} act={act} />)}
         <div className="toggle">
           <div><strong>참여 사무소 이용약관</strong><div className="d">현재 버전 {termsVersion || "-"}. 문안이 확정되면 버전을 올리고, 모든 참여 사무소가 다시 동의해야 수임 신청을 할 수 있습니다.</div></div>
           <a className="btn small ghost" href="/partner/terms" target="_blank">약관 보기</a>

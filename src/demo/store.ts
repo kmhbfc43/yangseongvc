@@ -4,6 +4,8 @@ import { easyCheck, type EasyAnswers } from "@/domain/easyCheck";
 
 /** 데모 상태: 이 브라우저(localStorage)에만 저장. /demo에서 시작할 때마다 처음 상태로 */
 const KEY = "demo-state-v1";
+/** 저장 형식 버전: 바뀌면 예전 데모 데이터는 버리고 새로 만듦 (3: 공시지가, 4: 배정 요청·보수 조정 추가) */
+const VERSION = 4;
 export const DEMO_UID = "00000000-0000-4000-8000-00000000d001";
 const OTHER_UID = "00000000-0000-4000-8000-00000000d002";
 export const O1 = "00000000-0000-4000-8000-0000000000a1";
@@ -13,11 +15,12 @@ export const PARTNER_TERMS = "2026-12-draft";
 
 export interface DemoFile { id: string; kind: string; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string; created_at: string }
 export interface DemoState {
-  v: 3; seq: number;
+  v: 4; seq: number;
   settings: Record<string, boolean | string>;
   offices: any[];
   cases: any[];
   applications: any[];
+  offers: any[];
   officeDocs: Record<string, { name: string; created_at: string; size: number }[]>;
 }
 
@@ -75,6 +78,7 @@ function makeCase(n: number, p: {
     contact: { owner_name: p.owner, owner_phone: "010-0000-0000", owner_address: null },
     contract: p.contract ? { fee_krw: p.contract.fee, scope: "1. 현장조사 및 위반 부분 실측\n2. 현황도면 작성\n3. 특정건축물 신고서 작성 및 신고 대행", terms_version: "2026-12-v1", architect_signed_at: ago(p.days - 2), citizen_signed_at: p.contract.citizen ? ago(p.days - 3) : null } : null,
     files: [] as DemoFile[],
+    fee_requests: [] as any[],
     log,
   };
 }
@@ -82,7 +86,8 @@ function makeCase(n: number, p: {
 export function freshState(): DemoState {
   const offices = [
     office(O1, "예시 건축사사무소 A", "건축사 A", 1, ["강화군"], { is_operator: true, members: [{ user_id: DEMO_UID, profiles: { full_name: "데모 사용자" } }] }),
-    office(O2, "예시 건축사사무소 B", "건축사 B", 2, ["강화군", "옹진군"], { members: [{ user_id: OTHER_UID, profiles: { full_name: "건축사 B" } }] }),
+    // 데모 사용자는 B 사무소에도 소속 → 사무소를 바꿔 '배정 요청 수락' 화면을 볼 수 있음
+    office(O2, "예시 건축사사무소 B", "건축사 B", 2, ["강화군", "옹진군"], { members: [{ user_id: OTHER_UID, profiles: { full_name: "건축사 B" } }, { user_id: DEMO_UID, profiles: { full_name: "데모 사용자" } }] }),
     office(O3, "예시 건축사사무소 C", "건축사 C", 3, ["강화군", "김포시"], { status: "pending", dispatch_enabled: false, partner_terms_accepted_at: ago(1) }),
   ];
   const cases = [
@@ -96,10 +101,19 @@ export function freshState(): DemoState {
   const applications = [
     { id: "00000000-0000-4000-8000-0000000ap001", case_id: cases[0]!.id, office_id: O2, case_no: cases[0]!.case_no, address_public: cases[0]!.address_public, note: "이번 주 목요일 현장 방문 가능합니다.", est_fee_krw: 3_000_000, earliest_visit: kstToday(), status: "pending", created_at: ago(0, 5), decided_at: null },
   ];
+  // 사건 2: 운영 사무소가 B 사무소에 배정 요청 (수락 대기)
+  const offers = [
+    { id: "00000000-0000-4000-8000-0000000of001", case_id: cases[1]!.id, office_id: O2, case_no: cases[1]!.case_no, address_public: cases[1]!.address_public,
+      note: "길상면 현장입니다. 이번 주 안에 방문 가능하실까요?", expires_at: new Date(Date.now() + 40 * 3600_000).toISOString(), status: "pending", created_at: ago(0, 8), decided_at: null, decline_reason: null },
+  ];
+  cases[1]!.log.unshift({ at: ago(0, 8), action: "offer_sent", detail: {} });
+  // 사건 3: 소유자가 계약 금액 조정을 요청 (건축사 답 대기)
+  cases[2]!.fee_requests = [{ round: 1, proposed_fee_krw: 3_300_000, requested_fee_krw: 2_800_000, reason: "다른 사무소 견적이 280만 원 정도였습니다. 조정 가능할까요?", status: "open", created_at: ago(0, 3), answered_at: null, answer_fee_krw: null, answer_note: null }];
+  cases[2]!.log.unshift({ at: ago(0, 3), action: "fee_change_requested", detail: { round: 1 } });
   return {
-    v: 3, seq: 7,
+    v: VERSION, seq: 7,
     settings: { case_auto_assign: false, office_auto_approve: false, office_auto_dispatch: true, link_anonymous_cases_on_login: true, partner_terms_version: PARTNER_TERMS },
-    offices, cases, applications,
+    offices, cases, applications, offers,
     officeDocs: { [O1]: [{ name: "license-예시.pdf", created_at: ago(9), size: 180_000 }, { name: "officereg-예시.pdf", created_at: ago(9), size: 220_000 }] },
   };
 }
@@ -107,7 +121,7 @@ export function freshState(): DemoState {
 export function load(): DemoState {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { const s = JSON.parse(raw) as DemoState; if (s.v === 3) return s; }
+    if (raw) { const s = JSON.parse(raw) as DemoState; if (s.v === VERSION) return s; }
   } catch { /* 새로 만듦 */ }
   const s = freshState(); save(s); return s;
 }

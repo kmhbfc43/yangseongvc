@@ -1,4 +1,6 @@
 "use client";
+import { FeeAnswerForm, FeeHistory } from "../../../_components/FeeTalk";
+import type { FeeRequest } from "@/server/cases";
 import { josa } from "@/josa";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -27,6 +29,7 @@ interface Detail {
   contract: { fee_krw: number; scope: string; terms_version: string; architect_signed_at: string | null; citizen_signed_at: string | null } | null;
   files: CaseFile[];
   log: { at: string; action: string; detail: Json }[];
+  feeRequests?: FeeRequest[];
 }
 
 const TERMS_VERSION = "2026-12-v1";
@@ -41,6 +44,8 @@ const ACTION_LABEL: Record<string, string> = {
   case_submitted: "상담 접수", case_claimed: "건축사 수임", case_assigned: "사무소 배정", case_released: "수임 반환", application_submitted: "수임 신청", application_withdrawn: "수임 신청 취소", application_declined: "수임 신청 거절", contract_proposed: "계약 제안",
   contract_signed: "계약 서명", stage_changed: "단계 변경", survey_saved: "현장조사 저장", registry_pulled: "대장 조회",
   case_locked: "잠금", case_unlocked: "잠금 해제",
+  offer_sent: "배정 요청", offer_declined: "배정 요청 거절", offer_cancelled: "배정 요청 취소",
+  fee_change_requested: "보수 조정 요청", fee_change_answered: "보수 조정 답변",
 };
 const VERDICT: Record<string, string> = { eligible: "신고 대상", ineligible: "대상 아님", needs_review: "확인 필요" };
 // claimed → contracted/submitted have dedicated flows (contract signing, release)
@@ -66,6 +71,8 @@ function ContractBox({ d, canEdit, onDone }: { d: Detail; canEdit: boolean; onDo
   const [scope, setScope] = useState(k?.scope ?? DEFAULT_SCOPE);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const reqs = d.feeRequests ?? [];
+  const openReq = reqs.find((r) => r.status === "open");
   const feeNum = Math.round(Number(fee.replace(/[,\s원]/g, "")));
   const ok = Number.isFinite(feeNum) && feeNum > 0 && scope.trim().length >= 5;
 
@@ -92,7 +99,9 @@ function ContractBox({ d, canEdit, onDone }: { d: Detail; canEdit: boolean; onDo
           </dl>
           <div className="note info" style={{ whiteSpace: "pre-wrap" }}>{k.scope}</div>
           {!k.citizen_signed_at && <p className="small muted">소유자는 「내 접수」 화면에서 이 내용을 보고 서명합니다. 서명하면 단계가 「용역계약 체결」로 바뀝니다. 전화로 안내해 주세요.</p>}
+          {canEdit && !k.citizen_signed_at && openReq && <FeeAnswerForm key={openReq.round} caseId={d.case.id} open={openReq} currentFee={k.fee_krw} onDone={onDone} />}
           {canEdit && !k.citizen_signed_at && <button className="btn small ghost" onClick={() => setEditing(true)}>조건 수정</button>}
+          <FeeHistory requests={reqs.filter((r) => r !== openReq)} />
         </>
       )}
       {!k && !canEdit && <p className="muted" style={{ margin: 0 }}>아직 계약이 제안되지 않았습니다.</p>}

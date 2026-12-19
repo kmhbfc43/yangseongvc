@@ -28,12 +28,20 @@ const stripOffice = ({ members: _m, ...o }: any) => o;
 
 function assign(s: DemoState, c: any, officeId: string) {
   if (c.contract?.citizen_signed_at) fail("민원인이 계약에 서명한 뒤에는 배정을 바꿀 수 없습니다.");
+  if (c.office_id !== officeId) closeFeeRequests(c);
   c.office_id = officeId; c.stage = "claimed"; c.contract = null;
   for (const a of s.applications.filter((x) => x.case_id === c.id && x.status === "pending")) {
     a.status = a.office_id === officeId ? "accepted" : "declined"; a.decided_at = nowIso();
   }
+  for (const f of s.offers.filter((x) => x.case_id === c.id && x.status === "pending")) {
+    f.status = f.office_id === officeId ? "accepted" : "cancelled"; f.decided_at = nowIso();
+  }
   log(c, "case_assigned", { office: officeById(s, officeId).name });
 }
+
+const closeFeeRequests = (c: any) => { for (const r of c.fee_requests ?? []) if (r.status === "open") { r.status = "closed"; r.answered_at = nowIso(); } };
+const openFeeRequest = (c: any) => (c.fee_requests ?? []).find((r: any) => r.status === "open");
+const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
 function citizenView(s: DemoState, c: any) {
   const o = c.office_id ? s.offices.find((x) => x.id === c.office_id) : null;
@@ -42,6 +50,7 @@ function citizenView(s: DemoState, c: any) {
     officeName: o?.name ?? null, officePhone: o?.phone ?? null, contractFee: c.contract?.fee_krw ?? null, contractScope: c.contract?.scope ?? null,
     architectSigned: !!c.contract?.architect_signed_at, citizenSigned: !!c.contract?.citizen_signed_at, filedAt: c.filed_at, locked: c.locked,
     createdAt: c.created_at, via: "account", estimateTotal: typeof c.estimate?.total === "number" ? c.estimate.total : null,
+    feeRequests: c.fee_requests ?? [],
   };
 }
 
@@ -60,12 +69,28 @@ const routes: [string, RegExp, Handler][] = [
       contracts: c.contract ? { citizen_signed_at: c.contract.citizen_signed_at } : null,
     })),
     applications: s.applications,
+    offers: s.offers,
+    feeRequests: s.cases.flatMap((c) => (c.fee_requests ?? []).filter((r: any) => r.status === "open").map((r: any) => ({ case_id: c.id, round: r.round, requested_fee_krw: r.requested_fee_krw, created_at: r.created_at }))),
   })],
   ["GET", /^\/api\/admin\/settings$/, (s) => Object.entries(s.settings).map(([key, value]) => ({ key, value, description: "", updated_at: nowIso() }))],
   ["POST", /^\/api\/admin\/settings$/, (s, _m, b) => { s.settings[b.key] = b.value; return b; }],
   ["POST", /^\/api\/admin\/offices\/([^/]+)$/, (s, m, b) => { const o = officeById(s, m[1]!); o.status = b.status; o.dispatch_enabled = b.dispatchEnabled; return null; }],
   ["POST", /^\/api\/admin\/operator$/, (s, _m, b) => { for (const o of s.offices) o.is_operator = o.id === b.officeId; return null; }],
   ["POST", /^\/api\/admin\/cases\/([^/]+)\/assign$/, (s, m, b) => { assign(s, caseById(s, m[1]!), b.officeId); return null; }],
+  ["POST", /^\/api\/admin\/cases\/([^/]+)\/offer$/, (s, m, b) => {
+    const c = caseById(s, m[1]!); const o = officeById(s, b.officeId);
+    if (c.stage !== "submitted" || c.office_id) fail("이미 배정된 사건입니다.");
+    if (o.is_operator || s.applications.some((a) => a.case_id === c.id && a.office_id === o.id && a.status === "pending")) { assign(s, c, o.id); return { offerId: null, assigned: true }; }
+    for (const f of s.offers.filter((x) => x.case_id === c.id && x.status === "pending")) { f.status = "cancelled"; f.decided_at = nowIso(); }
+    const f = { id: newId(s, "of"), case_id: c.id, office_id: o.id, case_no: c.case_no, address_public: c.address_public, note: b.note ?? null,
+      expires_at: new Date(Date.now() + 48 * 3600_000).toISOString(), status: "pending", created_at: nowIso(), decided_at: null, decline_reason: null };
+    s.offers.unshift(f); log(c, "offer_sent", { office: o.name });
+    return { offerId: f.id, assigned: false };
+  }],
+  ["POST", /^\/api\/admin\/offers\/([^/]+)\/cancel$/, (s, m) => {
+    const f = s.offers.find((x) => x.id === m[1] && x.status === "pending") ?? fail("이미 처리되었거나 취소된 배정 요청입니다.");
+    f.status = "cancelled"; f.decided_at = nowIso(); log(caseById(s, f.case_id), "offer_cancelled"); return null;
+  }],
   ["POST", /^\/api\/admin\/cases\/([^/]+)\/lock$/, (s, m, b) => { const c = caseById(s, m[1]!); c.locked = b.locked; log(c, b.locked ? "case_locked" : "case_unlocked"); return null; }],
   ["POST", /^\/api\/admin\/applications\/([^/]+)\/decline$/, (s, m) => { const a = s.applications.find((x) => x.id === m[1]) ?? fail("신청을 찾을 수 없습니다."); a.status = "declined"; a.decided_at = nowIso(); return null; }],
 
@@ -87,7 +112,8 @@ const routes: [string, RegExp, Handler][] = [
       offices: s.offices.filter((o) => ids.includes(o.id)).map(({ members, ...o }: any) => ({ ...o, office_members: members })),
       calls,
       applications: s.applications.filter((a) => ids.includes(a.office_id)),
-      cases: s.cases.filter((c) => ids.includes(c.office_id)).map((c) => ({ ...c, contracts: c.contract ? { citizen_signed_at: c.contract.citizen_signed_at } : null })),
+      offers: s.offers.filter((f) => ids.includes(f.office_id)),
+      cases: s.cases.filter((c) => ids.includes(c.office_id)).map((c) => ({ ...c, contracts: c.contract ? { citizen_signed_at: c.contract.citizen_signed_at } : null, fee_change_requests: (c.fee_requests ?? []).map((r: any) => ({ status: r.status })) })),
     };
   }],
   ["POST", /^\/api\/partner\/apply$/, (s, _m, b) => {
@@ -98,6 +124,15 @@ const routes: [string, RegExp, Handler][] = [
     log(c, "application_submitted", { office: officeById(s, b.officeId).name });
     if (s.settings.case_auto_assign) { assign(s, c, b.officeId); return { application_id: a.id, assigned: true }; }
     return { application_id: a.id, assigned: false };
+  }],
+  ["POST", /^\/api\/partner\/offers\/([^/]+)$/, (s, m, b) => {
+    const f = s.offers.find((x) => x.id === m[1]) ?? fail("배정 요청을 찾을 수 없습니다.");
+    if (f.status !== "pending") fail("이미 처리되었거나 취소된 배정 요청입니다.");
+    if (new Date(f.expires_at).getTime() < Date.now()) fail("수락 기한이 지난 배정 요청입니다.");
+    const c = caseById(s, f.case_id);
+    if (b.accept) { assign(s, c, f.office_id); }
+    else { f.status = "declined"; f.decided_at = nowIso(); f.decline_reason = b.reason ?? null; log(c, "offer_declined", { office: officeById(s, f.office_id).name }); }
+    return null;
   }],
   ["POST", /^\/api\/partner\/applications\/([^/]+)\/withdraw$/, (s, m) => { const a = s.applications.find((x) => x.id === m[1]) ?? fail("신청을 찾을 수 없습니다."); a.status = "withdrawn"; a.decided_at = nowIso(); return null; }],
   ["POST", /^\/api\/partner\/terms$/, (s, _m, b) => { const o = officeById(s, b.officeId); o.partner_terms_version = b.version; o.partner_terms_accepted_at = nowIso(); return null; }],
@@ -110,20 +145,39 @@ const routes: [string, RegExp, Handler][] = [
   // ── 사건 ──
   ["GET", /^\/api\/cases\/([^/]+)$/, (s, m) => {
     const c = caseById(s, m[1]!);
-    const { contact, contract, files, log: lg, mine: _x, ...row } = c;
-    return { case: row, contact, contract, files, log: lg };
+    const { contact, contract, files, log: lg, mine: _x, fee_requests, ...row } = c;
+    return { case: row, contact, contract, files, log: lg, feeRequests: fee_requests ?? [] };
   }],
   ["POST", /^\/api\/cases\/([^/]+)\/contract$/, (s, m, b) => {
     const c = caseById(s, m[1]!);
     if (c.stage !== "claimed") fail("수임한 사건에만 계약을 제안할 수 있습니다.");
     c.contract = { fee_krw: b.feeKrw, scope: b.scope, terms_version: b.termsVersion, architect_signed_at: nowIso(), citizen_signed_at: null };
+    const r = openFeeRequest(c); if (r) { r.status = "answered"; r.answered_at = nowIso(); r.answer_fee_krw = b.feeKrw; }
     log(c, "contract_proposed", { fee_krw: b.feeKrw }); return null;
+  }],
+  ["POST", /^\/api\/cases\/([^/]+)\/contract\/adjust$/, (s, m, b) => {
+    const c = caseById(s, m[1]!);
+    if (c.stage !== "claimed" || !c.contract || c.contract.citizen_signed_at) fail("건축사가 계약을 제안한 뒤, 서명 전에만 보수 조정을 요청할 수 있습니다.");
+    if (openFeeRequest(c)) fail("이미 보낸 조정 요청에 건축사가 아직 답하지 않았습니다.");
+    c.fee_requests ??= [];
+    c.fee_requests.push({ round: c.fee_requests.length + 1, proposed_fee_krw: c.contract.fee_krw, requested_fee_krw: b.feeKrw ?? null, reason: b.reason ?? null, status: "open", created_at: nowIso(), answered_at: null, answer_fee_krw: null, answer_note: null });
+    log(c, "fee_change_requested", { round: c.fee_requests.length }); return null;
+  }],
+  ["POST", /^\/api\/cases\/([^/]+)\/contract\/answer$/, (s, m, b) => {
+    const c = caseById(s, m[1]!);
+    const r = openFeeRequest(c) ?? fail("답할 조정 요청이 없습니다.");
+    if (b.newFeeKrw != null && b.newFeeKrw !== c.contract.fee_krw) {
+      c.contract.fee_krw = b.newFeeKrw; c.contract.architect_signed_at = nowIso();
+      log(c, "contract_proposed", { fee_krw: b.newFeeKrw, note: `조정 ${won(b.newFeeKrw)}` });
+    }
+    Object.assign(r, { status: "answered", answered_at: nowIso(), answer_fee_krw: c.contract.fee_krw, answer_note: b.note ?? null });
+    log(c, "fee_change_answered", { round: r.round }); return null;
   }],
   ["POST", /^\/api\/cases\/([^/]+)\/contract\/sign$/, (s, m, b) => {
     const c = caseById(s, m[1]!);
     if (!c.contract) fail("제안된 계약이 없습니다.");
     if (c.contract.fee_krw !== b.feeSeen) fail("계약 금액이 바뀌었습니다. 새로 고침 후 다시 확인해 주세요.");
-    c.contract.citizen_signed_at = nowIso(); c.stage = "contracted"; log(c, "contract_signed"); return null;
+    c.contract.citizen_signed_at = nowIso(); c.stage = "contracted"; closeFeeRequests(c); log(c, "contract_signed"); return null;
   }],
   ["POST", /^\/api\/cases\/([^/]+)\/stage$/, (s, m, b) => {
     const c = caseById(s, m[1]!);
@@ -136,7 +190,7 @@ const routes: [string, RegExp, Handler][] = [
     c.stage = b.to;
     return null;
   }],
-  ["POST", /^\/api\/cases\/([^/]+)\/release$/, (s, m) => { const c = caseById(s, m[1]!); c.office_id = null; c.stage = "submitted"; c.contract = null; log(c, "case_released"); return null; }],
+  ["POST", /^\/api\/cases\/([^/]+)\/release$/, (s, m) => { const c = caseById(s, m[1]!); closeFeeRequests(c); c.office_id = null; c.stage = "submitted"; c.contract = null; log(c, "case_released"); return null; }],
   ["POST", /^\/api\/cases\/([^/]+)\/withdraw$/, (s, m) => { const c = caseById(s, m[1]!); c.stage = "withdrawn"; log(c, "stage_changed", { to: "withdrawn" }); return null; }],
   // 데모: 건축물대장·토지 정보 대신 예시 값 (강화군, 철근콘크리트구조·1998년 사용승인·공시지가 182,000원/㎡)
   ["POST", /^\/api\/cases\/([^/]+)\/registry$/, (s, m) => {
@@ -190,7 +244,7 @@ const routes: [string, RegExp, Handler][] = [
       created_at: nowIso(), updated_at: nowIso(), parcel: b.parcel ?? null, pnu: b.parcel?.pnu ?? null, mine: true,
       intake: { note: b.note ?? null, ...(b.parcel ? { parcel: b.parcel } : {}), ...(sc ? { selfCheck: sc } : {}) },
       building: {}, eligibility: null, estimate_inputs: null, estimate: null,
-      contact: { owner_name: b.ownerName, owner_phone: b.ownerPhone, owner_address: null }, contract: null, files: [], log: [],
+      contact: { owner_name: b.ownerName, owner_phone: b.ownerPhone, owner_address: null }, contract: null, files: [], fee_requests: [], log: [],
     };
     log(c, "case_submitted");
     s.cases.unshift(c);
