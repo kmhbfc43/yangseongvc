@@ -19,7 +19,7 @@ npm run dev          # local app (needs .env.local for Supabase-backed pages)
 npm run probe        # live public-API check — needs real keys and network access to the API hosts
 ```
 
-Before you finish a change: `npm run typecheck && npm test`, both green.
+Before you finish a change: `npm run typecheck && npm test`, both green. The **CI / check** GitHub Actions job (`.github/workflows/ci.yml`) runs the same on every PR and push to `main`.
 
 ## Where things live
 
