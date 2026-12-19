@@ -13,7 +13,7 @@ export interface EasyHandoff {
   place: { parcel: Record<string, string | null>; roadAddr: string; jibunAddr: string } | null;
 }
 export interface DiagnosisSeed {
-  building: "villa" | "detached" | "multi_household" | "ngs_building" | null;
+  building: "villa" | "detached" | "farm_house" | "multi_household" | "ngs_building" | null;
   /** area가 null이면 정밀진단의 기본값을 씀 */
   /** year = 늘린 부분을 지은 해 (1분 자가진단에서 고른 구간의 가장 늦은 해, 안 골랐으면 null → 정밀진단 기본값) */
   items: { type: DiagVType; area: number | null; structure: StructureKey | null; year: number | null }[];

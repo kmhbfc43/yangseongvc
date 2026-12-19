@@ -16,7 +16,9 @@ import { EASY_HANDOFF_KEY, easyToDiagnosis, type EasyHandoff } from "@/domain/ea
 import type { FormState, Kind, LandRight } from "../_components/selfCheckForm";
 
 /* ───────────────── 상태 ───────────────── */
-type Building = "villa" | "multi_household" | "detached" | "ngs_building";
+type Building = "villa" | "multi_household" | "detached" | "farm_house" | "ngs_building";
+/** 단독주택 면적 기준을 따르는 건물 (농어가주택은 용도지수만 다름) */
+const DETACHED = (b: Building | null) => b === "detached" || b === "farm_house";
 type VType = "rooftop" | "balcony" | "piloti" | "whole_building" | "split_units" | "ngs_housing";
 type Permit = "permit" | "report" | "unknown";
 type YNU = "yes" | "no" | "unknown";
@@ -50,6 +52,7 @@ const BUILDINGS: [Building, string, string][] = [
   ["villa", "빌라(다세대주택)", "세대마다 따로 등기된 공동주택"],
   ["multi_household", "다가구주택", "건물 하나로 등기, 여러 가구가 삶"],
   ["detached", "단독주택", "한 가구가 사는 집"],
+  ["farm_house", "농어가주택", "농사·어업을 전업으로 하는 집 · 시가표준액 지수 0.87"],
   ["ngs_building", "상가주택", "상가(근린생활시설)로 허가받고 집으로 쓰는 건물"],
 ];
 const VTYPES: [VType, string, string][] = [
@@ -134,7 +137,7 @@ function Cards<T extends string>({ value, onChange, options, pictos }: { value: 
     <div className="opts">
       {options.map(([k, t, d]) => (
         <button key={k} type="button" className={`opt ${pictos ? "" : "plain"}`} aria-pressed={value === k} onClick={() => onChange(k)}>
-          {pictos && <Picto name={k as unknown as PictoName} />}
+          {pictos && <Picto name={(k === "farm_house" ? "detached" : k) as unknown as PictoName} />}
           <span><span className="t">{t}</span>{d && <span className="d">{d}</span>}</span>
         </button>
       ))}
@@ -147,7 +150,7 @@ const KST_YEAR = () => Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia
 /** 용도지수 행: 근생은 근린생활시설, 주택은 대장 용도로 (농가주택 → 전업농어가주택 0.87) */
 function usageOf(w: W): UsageKey {
   if (w.building === "ngs_building") return "commercial";
-  return usageFromRegister(w.mainPurpose) === "farm_house" ? "farm_house" : "housing";
+  return w.building === "farm_house" || usageFromRegister(w.mainPurpose) === "farm_house" ? "farm_house" : "housing";
 }
 function buildingIdx(w: W) {
   const age = w.builtYear > 0 ? Math.max(0, KST_YEAR() - w.builtYear) : 0;
@@ -160,7 +163,7 @@ function compute(w: W) {
   const r2 = (x: number) => Math.round(x * 100) / 100;
   const items = w.items.filter((x) => x.area > 0);
   const added = items.filter((x) => ADDS_FLOOR(x.type)).reduce((s, x) => s + x.area, 0);
-  const type = w.building === "villa" ? "multi_unit" as const : w.building === "detached" ? "detached" as const : "multi_household" as const;
+  const type = w.building === "villa" ? "multi_unit" as const : DETACHED(w.building) ? "detached" as const : "multi_household" as const;
   const nf = w.building === "ngs_building" || w.items.some((x) => x.type === "ngs_housing");
   const total = w.legalTotal + added;
   const resi = (w.allResidential ? w.legalTotal : w.legalResi) + added;
@@ -285,7 +288,7 @@ export default function Diagnosis() {
       const res = await api<LookupRes>("/api/lookup", { body: { parcel } });
       const field = (k: string) => res.prefill.fields.find((x) => x.key === k)?.value;
       const t = field("buildingType"); const main = res.prefill.forms.mainPurpose;
-      const building: Building | null = t === "multi_unit" ? "villa" : t === "detached" ? "detached" : t === "multi_household" ? "multi_household" : main && /근린생활/.test(main) ? "ngs_building" : null;
+      const building: Building | null = t === "multi_unit" ? "villa" : t === "detached" ? (usageFromRegister(main) === "farm_house" ? "farm_house" : "detached") : t === "multi_household" ? "multi_household" : main && /근린생활/.test(main) ? "ngs_building" : null;
       const total = Number(field("totalFloorArea") ?? res.prefill.forms.legalFloorArea ?? 0) || 0;
       const resi = Number(field("residentialFloorArea") ?? 0) || 0;
       const units = field("unitExclusiveAreas") as { area: number }[] | undefined;
@@ -367,7 +370,7 @@ export default function Diagnosis() {
 
         <ApplyForm prefill={{
           parcel: w.parcel, address: w.roadAddr ? siteAddress(w.roadAddr, w.jibunAddr).slice(0, 200) : "",
-          buildingType: w.building === "villa" ? "multi_unit" : w.building === "detached" ? "detached" : "multi_household",
+          buildingType: w.building === "villa" ? "multi_unit" : DETACHED(w.building) ? "detached" : "multi_household",
           violationSummary: `[정밀진단] ${typeLabel} · ${summary}`.slice(0, 500), estViolationArea: Math.round(r.added * 100) / 100, completedByCutoff: w.completed,
           selfCheck: { eligibility: r.eligibility, ...(r.estimate ? { estimate: r.estimate } : {}), form: r.form },
         }} />
@@ -422,8 +425,8 @@ export default function Diagnosis() {
         <Knob value={w.unitLegal} onChange={(v) => set({ unitLegal: v })} max={150} step={0.5} unit="㎡" chips={[40, 50, 60, 85]} big={(v) => `약 ${(v / 3.3058).toFixed(1)}평`} />
       </>) : (<>
         <h1>건축물대장의 연면적은요?</h1>
-        <p className="help">허가받은 넓이(대장상 연면적)입니다. 위반으로 늘어난 넓이는 다음 단계에서 따로 넣습니다. {w.building === "detached" ? "단독주택은 165㎡(조례로 최대 330㎡) 이하가 대상입니다." : "다가구·상가주택은 660㎡ 이하가 대상입니다."}</p>
-        <Knob value={w.legalTotal} onChange={(v) => set({ legalTotal: v })} max={w.building === "detached" ? 400 : 900} step={1} unit="㎡" chips={w.building === "detached" ? [66, 100, 132, 165] : [165, 330, 500, 660]} big={(v) => `약 ${(v / 3.3058).toFixed(0)}평`} />
+        <p className="help">허가받은 넓이(대장상 연면적)입니다. 위반으로 늘어난 넓이는 다음 단계에서 따로 넣습니다. {DETACHED(w.building) ? "단독주택은 165㎡(조례로 최대 330㎡) 이하가 대상입니다." : "다가구·상가주택은 660㎡ 이하가 대상입니다."}</p>
+        <Knob value={w.legalTotal} onChange={(v) => set({ legalTotal: v })} max={DETACHED(w.building) ? 400 : 900} step={1} unit="㎡" chips={DETACHED(w.building) ? [66, 100, 132, 165] : [165, 330, 500, 660]} big={(v) => `약 ${(v / 3.3058).toFixed(0)}평`} />
         <div className="toggle-row">
           <button type="button" className={`chip ${w.allResidential ? "on" : ""}`} onClick={() => set({ allResidential: true })}>전부 집으로 씀</button>
           <button type="button" className={`chip ${!w.allResidential ? "on" : ""}`} onClick={() => set({ allResidential: false, legalResi: w.legalResi || Math.round(w.legalTotal * 0.6) })}>일부는 상가·주차장</button>

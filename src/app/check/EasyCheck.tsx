@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  areaLabel, createsFloor, easyCheck, VIOLATION_LABEL,
+  areaLabel, createsFloor, easyCheck, isDetached, VIOLATION_LABEL,
   type EasyAnswers, type EasyArea, type EasyBuilding, type EasyBuilt, type EasyPaid, type EasyPartStruct, type EasySize, type EasyViolation, type YNU,
 } from "@/domain/easyCheck";
 import CalcBasis from "../_components/CalcBasis";
@@ -10,7 +10,7 @@ import ApplyForm from "../_components/ApplyForm";
 import ParcelMap from "../_components/ParcelMap";
 import { api } from "../_components/api";
 import { cleanAddressQuery } from "@/addressQuery";
-import { STRUCTURES, structureFromRegister, type StructureKey } from "@/domain/stdValueTables";
+import { STRUCTURES, structureFromRegister, usageFromRegister, type StructureKey } from "@/domain/stdValueTables";
 import { EASY_HANDOFF_KEY, type EasyHandoff } from "@/domain/easyToDiagnosis";
 import { Picto } from "../_components/Pictos";
 import { PrintHead, ResultShare, shareLink, shareText } from "../_components/ResultShare";
@@ -51,6 +51,7 @@ const fmtDate = (d: string | null) => (d && /^\d{8}$/.test(d) ? `${d.slice(0, 4)
 const BUILDINGS: { v: EasyBuilding; t: string; d: string }[] = [
   { v: "villa", t: "빌라 (다세대주택)", d: "호수마다 따로 등기된 3~4층 공동주택" },
   { v: "detached", t: "단독주택", d: "한 가구가 사는 주택" },
+  { v: "farm_house", t: "농어가주택", d: "농사·어업을 전업으로 하는 집 (단독주택과 기준 같음, 시가표준액 지수 0.87)" },
   { v: "multi_household", t: "다가구주택 (원룸 건물)", d: "여러 가구가 살지만 건물 전체가 한 사람 소유" },
   { v: "ngs_building", t: "상가주택·근생 건물", d: "1층 상가 등 근린생활시설로 허가받은 건물" },
   { v: "unknown", t: "잘 모르겠어요", d: "건축물대장으로 확인해 드립니다" },
@@ -64,6 +65,12 @@ const SIZES: Record<EasyBuilding, { v: EasySize; t: string; d?: string }[]> = {
     { v: "unknown", t: "잘 모르겠어요" },
   ],
   detached: [
+    { v: "s165", t: "165㎡ 이하", d: "약 50평 이하" },
+    { v: "s330", t: "165㎡ 넘고 330㎡ 이하", d: "약 50~100평" },
+    { v: "over", t: "330㎡ 넘음", d: "약 100평 넘음" },
+    { v: "unknown", t: "잘 모르겠어요" },
+  ],
+  farm_house: [
     { v: "s165", t: "165㎡ 이하", d: "약 50평 이하" },
     { v: "s330", t: "165㎡ 넘고 330㎡ 이하", d: "약 50~100평" },
     { v: "over", t: "330㎡ 넘음", d: "약 100평 넘음" },
@@ -296,7 +303,7 @@ export default function EasyCheck() {
       const t = field("buildingType");
       const main = r.prefill.forms.mainPurpose;
       const building: EasyBuilding | null =
-        t === "multi_unit" ? "villa" : t === "detached" ? "detached" : t === "multi_household" ? "multi_household"
+        t === "multi_unit" ? "villa" : t === "detached" ? (usageFromRegister(main) === "farm_house" ? "farm_house" : "detached") : t === "multi_household" ? "multi_household"
           : main && /근린생활/.test(main) ? "ngs_building" : null;
       const zones = Array.isArray(field("zones")) ? (field("zones") as string[]).map((z) => ZONE_LABEL[z] ?? z) : [];
       const titleOk = r.sources?.["hub.title"]?.status === "ok";
@@ -313,7 +320,7 @@ export default function EasyCheck() {
 
   if (done && result) {
     const vt = VERDICT_TEXT[result.verdict];
-    const buildingType = a.building === "villa" ? "multi_unit" : a.building === "detached" ? "detached" : a.building === "multi_household" ? "multi_household" : "";
+    const buildingType = a.building === "villa" ? "multi_unit" : isDetached(a.building) ? "detached" : a.building === "multi_household" ? "multi_household" : "";
     const summary = [
       a.violations.filter((v) => v !== "unknown").map((v) => VIOLATION_LABEL[v]).join(", ") || "위반 내용 모름",
       a.area !== "unknown" ? `넓이 ${areaLabel(a.area)}` : "",
@@ -513,7 +520,7 @@ export default function EasyCheck() {
         )}
         <div className="opts">
           {BUILDINGS.map((b) => (
-            <Opt key={b.v} on={(answered.has("building") || reg?.building === b.v) && a.building === b.v} onClick={() => choose("building", "building", b.v)} t={b.t} d={b.d} picto={b.v === "unknown" ? "unknown" : b.v} />
+            <Opt key={b.v} on={(answered.has("building") || reg?.building === b.v) && a.building === b.v} onClick={() => choose("building", "building", b.v)} t={b.t} d={b.d} picto={b.v === "unknown" ? "unknown" : b.v === "farm_house" ? "detached" : b.v} />
           ))}
         </div>
       </>)}
