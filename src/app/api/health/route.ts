@@ -1,7 +1,14 @@
+import { createHash, timingSafeEqual as tse } from "node:crypto";
 import { integrationEnv } from "@/server/config";
 import { findAddress, lookupParcel } from "@/server/lookup";
 import { ok } from "@/server/http";
 import type { Parcel } from "@/integrations/juso";
+
+/** 길이가 달라도 시간이 같도록 해시를 먼저 비교 (타이밍 공격 방지) */
+function timingSafeEqual(a: string, b: string): boolean {
+  const h = (s: string) => createHash("sha256").update(s).digest();
+  return tse(h(a), h(b));
+}
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +41,7 @@ export async function GET(req: Request) {
   const token = process.env.HEALTH_TOKEN;
   if (!deep) return ok(base);
   const given = req.headers.get("x-health-token") ?? params.get("token");
-  if (!token || given !== token) return ok({ ...base, deep: "token_required" });
+  if (!token || !given || !timingSafeEqual(given, token)) return ok({ ...base, deep: "token_required" });
 
   let juso: string;
   try { juso = (await findAddress("연남로5길 24", env)).length ? "ok" : "empty"; }

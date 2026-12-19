@@ -45,7 +45,7 @@ export default async function QnaItem({ params }: { params: Promise<{ id: string
   );
   return (
     <main className="wrap qna qna-item">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
       <nav className="crumbs small" aria-label="위치">
         {crumbs.map((c, i) => <span key={c.href}>{i > 0 && " › "}<Link href={c.href}>{c.name}</Link></span>)}
       </nav>

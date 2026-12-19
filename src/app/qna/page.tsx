@@ -49,7 +49,7 @@ export default function QnaPage() {
   ];
   return (
     <main className="wrap qna">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
       <header className="site">
         <h1>양성화 질의응답</h1>
         <p>국토교통부 가이드라인 질의응답, 법제처 해석례, 행정심판·판례를 질문별로 정리했습니다. 결론부터 보고, 근거는 각 질문에서 확인하세요.</p>

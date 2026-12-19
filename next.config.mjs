@@ -17,6 +17,23 @@ const nextConfig = {
       { source: "/platform/", destination: "/platform/index.html" },
     ];
   },
+  async headers() {
+    // 보안 헤더 (2026-12-19 보안 점검). CSP의 script-src는 Next 인라인 스크립트 때문에 생략하고
+    // frame-ancestors만 지정 — 이 사이트는 다른 사이트 안에 iframe으로 들어갈 일이 없음.
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Strict-Transport-Security", value: "max-age=63072000" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;
