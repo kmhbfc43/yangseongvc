@@ -4,6 +4,8 @@ import type { Supabase } from "@/lib/supabase/server";
 import { unwrap } from "./http";
 import { addCaseToken, readCaseTokens, tokenFor } from "./citizenCookie";
 import { CONSENT_VERSION } from "@/consent";
+import { integrationEnv } from "./config";
+import { landPriceFor } from "./landPrice";
 import type {
   ContractSchema, EligibilitySchema, EstimateSchema, StageSchema, SubmitCaseSchema, SurveySchema,
 } from "./schemas";
@@ -162,15 +164,24 @@ export async function releaseCase(sb: Supabase, caseId: string) {
  * 건축사 현장조사 저장. Eligibility and the fee estimate are always recomputed here on the
  * server from the raw inputs — the client never sends computed money figures.
  */
-export async function saveSurvey(sb: Supabase, caseId: string, i: z.infer<typeof SurveySchema>) {
+export async function saveSurvey(sb: Supabase, caseId: string, i: z.infer<typeof SurveySchema>, deps: { landPrice?: typeof landPriceFor } = {}) {
   const eligibility = checkEligibility(i.eligibility);
   // 기준일: 입력값 → 사건의 신고일 → 오늘(한국 시간). 시가표준액 적용 연도를 정함 (건축사 검토 B6)
   let asOfDate = i.estimate?.asOfDate ?? null;
-  if (i.estimate && !asOfDate) {
-    const row = await sb.from("cases").select("filed_at").eq("id", caseId).maybeSingle();
-    asOfDate = (row.data?.filed_at as string | null) ?? kstToday();
+  const sv = i.estimate?.stdValue;
+  const needLand = sv?.mode === "computed" && !(sv.landPricePerSqm && sv.landPricePerSqm > 0) && sv.overrides?.location == null;
+  let pnu: string | null = null;
+  if (i.estimate && (!asOfDate || needLand)) {
+    const row = await sb.from("cases").select("filed_at, pnu").eq("id", caseId).maybeSingle();
+    asOfDate ??= (row.data?.filed_at as string | null) ?? kstToday();
+    pnu = (row.data?.pnu as string | null) ?? null;
   }
-  const estimateInput = i.estimate ? { ...i.estimate, asOfDate } : null;
+  let estimateInput = i.estimate ? { ...i.estimate, asOfDate } : null;
+  // 공시지가 칸이 비어 있으면 필지의 개별공시지가로 위치지수를 정함 (대표 건축사 요청 2026-12-19)
+  if (estimateInput && needLand && pnu && estimateInput.stdValue.mode === "computed") {
+    const lp = await (deps.landPrice ?? landPriceFor)(pnu, asOfDate, integrationEnv());
+    if (lp) estimateInput = { ...estimateInput, stdValue: { ...estimateInput.stdValue, landPricePerSqm: lp.pricePerSqm, landPriceYear: lp.year } };
+  }
   const estimate = estimateInput ? estimateCase(estimateInput) : null;
   const patch: Record<string, unknown> = {
     eligibility: { input: i.eligibility, result: eligibility, rulesVersion: RULES_VERSION },

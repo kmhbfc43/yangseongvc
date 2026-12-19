@@ -20,6 +20,8 @@ export interface Violation {
 /** 지수표 계산 입력: 건물 전체 (텍스트 항목) + 직접 고친 지수 */
 export interface StdForm {
   structure: StructureKey | ""; usage: UsageKey | ""; landPrice: string; builtYear: string; adjustment: string;
+  /** 불러온 공시지가의 기준연도 (직접 고치면 비움) */
+  landPriceYear?: string;
   /** 고른 별표 8 가감 항목 (adjustment가 비어 있으면 이 항목들로 가감산율 계산) */
   adjKeys: AdjustKey[];
   ov: { structure: string; usage: string; location: string; residual: string };
@@ -112,7 +114,7 @@ function parseStd(raw: unknown): StdForm {
   const o = (d.ov ?? {}) as Record<string, unknown>;
   return {
     structure: oneOf(d.structure, [...STRUCT_KEYS, ""] as const, ""), usage: oneOf(d.usage, [...USAGE_KEYS, ""] as const, ""),
-    landPrice: str(d.landPrice), builtYear: str(d.builtYear), adjustment: str(d.adjustment),
+    landPrice: str(d.landPrice), ...(d.landPriceYear != null && d.landPriceYear !== "" ? { landPriceYear: str(d.landPriceYear) } : {}), builtYear: str(d.builtYear), adjustment: str(d.adjustment),
     adjKeys: Array.isArray(d.adjKeys) ? (d.adjKeys as unknown[]).filter((k): k is AdjustKey => ADJUST_KEYS.includes(k as AdjustKey)) : [],
     ov: { structure: str(o.structure), usage: str(o.usage), location: str(o.location), residual: str(o.residual) },
   };
@@ -126,7 +128,7 @@ type EligIn = {
 type EstIn = {
   asOfDate?: string | null;
   stdValue?: { mode: "official"; perSqm: number; valueYear?: number } | { mode: "estimated"; structureIndex: number; usageIndex: number; locationIndex: number; residualRate: number }
-    | { mode: "computed"; structure: StructureKey; usage: UsageKey; landPricePerSqm?: number | null; builtYear?: number | null; adjustment?: number; adjustKeys?: AdjustKey[]; overrides?: { structure?: number; usage?: number; location?: number; residual?: number } };
+    | { mode: "computed"; structure: StructureKey; usage: UsageKey; landPricePerSqm?: number | null; landPriceYear?: number | null; builtYear?: number | null; adjustment?: number; adjustKeys?: AdjustKey[]; overrides?: { structure?: number; usage?: number; location?: number; residual?: number } };
   items?: { label: string; kind: Kind; areaSqm: number; previouslyPenalized: boolean; createsFloorArea: boolean; ordinanceRate?: number; structure?: StructureKey; builtYear?: number | null; usage?: UsageKey; overrides?: { structure?: number; residual?: number } }[];
   penalty?: { smallResidentialReduction?: number; aggravation?: number };
   fine?: { priorPenaltyCount: number; priorPenaltyPaid: number };
@@ -169,7 +171,7 @@ export function formFromInputs(e: EligIn | null | undefined, s: EstIn | null | u
       ? { structure: String(std.structureIndex), usage: String(std.usageIndex), location: String(std.locationIndex), residual: String(std.residualRate) }
       : { structure: "1", usage: "1", location: "1", residual: "0.8" },
     std: std?.mode === "computed"
-      ? { structure: std.structure, usage: std.usage, landPrice: std.landPricePerSqm != null ? String(std.landPricePerSqm) : "", builtYear: std.builtYear != null ? String(std.builtYear) : "",
+      ? { structure: std.structure, usage: std.usage, landPrice: std.landPricePerSqm != null ? String(std.landPricePerSqm) : "", landPriceYear: std.landPriceYear != null ? String(std.landPriceYear) : "", builtYear: std.builtYear != null ? String(std.builtYear) : "",
           adjKeys: std.adjustKeys ?? [],
           // 가감 항목으로 정해진 값이면 숫자 칸은 비워 둠 (항목을 바꾸면 다시 계산되도록)
           adjustment: std.adjustment != null && std.adjustment !== 1 && !std.adjustKeys?.length ? String(std.adjustment) : "",

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { checkEligibility, estimateCase } from "@/domain";
 import { canTransition, type Stage } from "@/domain/workflow";
-import { DEMO_UID, load, newId, nowIso, O1, save, type DemoState } from "./store";
+import { DEMO_LAND_PRICE, DEMO_UID, load, newId, nowIso, O1, save, type DemoState } from "./store";
 
 /**
  * 데모 모드의 가짜 서버. 화면이 부르는 /api 경로를 이 브라우저 안의 예시 데이터로 처리한다.
@@ -138,7 +138,7 @@ const routes: [string, RegExp, Handler][] = [
   }],
   ["POST", /^\/api\/cases\/([^/]+)\/release$/, (s, m) => { const c = caseById(s, m[1]!); c.office_id = null; c.stage = "submitted"; c.contract = null; log(c, "case_released"); return null; }],
   ["POST", /^\/api\/cases\/([^/]+)\/withdraw$/, (s, m) => { const c = caseById(s, m[1]!); c.stage = "withdrawn"; log(c, "stage_changed", { to: "withdrawn" }); return null; }],
-  // 데모: 건축물대장·토지 정보 대신 예시 값 (강화군, 철근콘크리트구조·1998년 사용승인·공시지가 812,000원/㎡)
+  // 데모: 건축물대장·토지 정보 대신 예시 값 (강화군, 철근콘크리트구조·1998년 사용승인·공시지가 182,000원/㎡)
   ["POST", /^\/api\/cases\/([^/]+)\/registry$/, (s, m) => {
     const c = caseById(s, m[1]!);
     const t = c.building_type === "multi_unit" ? "multi_unit" : c.building_type === "detached" ? "detached" : "multi_household";
@@ -151,7 +151,7 @@ const routes: [string, RegExp, Handler][] = [
         forms: { jibunAddr: c.address, roadAddr: c.address, sidoName: "인천광역시", sigunguName: "강화군", siteArea: 264.5, legalFloorArea: total,
           structure: "철근콘크리트구조", mainPurpose: purpose, floors: "지상 3층", zoneText: "계획관리지역", useApprovalDate: "19980512",
           households: null, families: null, units: null, parkingSpaces: 2, height: null, seismicDesign: null, registerDataDate: null },
-        estimateHints: { landPricePerSqm: 812_000, landPriceYear: 2026, roadSide: null },
+        estimateHints: { landPricePerSqm: DEMO_LAND_PRICE.pricePerSqm, landPriceYear: DEMO_LAND_PRICE.year, roadSide: null },
       },
       sources: { "hub.title": { status: "ok" }, "vworld.landPrice": { status: "ok" } },
     };
@@ -159,7 +159,11 @@ const routes: [string, RegExp, Handler][] = [
   ["PUT", /^\/api\/cases\/([^/]+)\/survey$/, (s, m, b) => {
     const c = caseById(s, m[1]!);
     const eligibility = checkEligibility(b.eligibility);
-    const est = b.estimate ? { ...b.estimate, asOfDate: b.estimate.asOfDate ?? c.filed_at ?? kstToday() } : null;
+    let est = b.estimate ? { ...b.estimate, asOfDate: b.estimate.asOfDate ?? c.filed_at ?? kstToday() } : null;
+    // 서버와 같게: 공시지가가 비면 (예시) 필지 공시지가로 위치지수
+    const sv = est?.stdValue;
+    if (est && sv?.mode === "computed" && !(sv.landPricePerSqm > 0) && sv.overrides?.location == null)
+      est = { ...est, stdValue: { ...sv, landPricePerSqm: DEMO_LAND_PRICE.pricePerSqm, landPriceYear: DEMO_LAND_PRICE.year } };
     const estimate = est ? estimateCase(est) : null;
     c.eligibility = { input: b.eligibility, result: eligibility }; c.building_type = b.eligibility.buildingType;
     if (b.building) c.building = b.building;

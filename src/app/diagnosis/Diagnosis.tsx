@@ -190,7 +190,7 @@ function compute(w: W) {
     asOfDate: kst,
     stdValue: w.stdMode === "official" && w.official > 0 ? { mode: "official" as const, perSqm: Math.round(w.official) }
       : { mode: "computed" as const, structure: w.structure, usage: usageOf(w),
-          landPricePerSqm: w.landPrice > 0 ? Math.round(w.landPrice) : null, builtYear: w.builtYear > 0 ? w.builtYear : null },
+          landPricePerSqm: w.landPrice > 0 ? Math.round(w.landPrice) : null, landPriceYear: w.landPrice > 0 ? w.landPriceYear : null, builtYear: w.builtYear > 0 ? w.builtYear : null },
     items: engineItems,
     penalty: { isResidential: true, areaForSmallTest: type === "multi_unit" ? null : r2(total) },
     fine: { priorPenaltyCount: w.priorCount, priorPenaltyPaid: w.priorPaid },
@@ -211,7 +211,7 @@ function compute(w: W) {
     priorCount: String(w.priorCount), priorPaid: String(w.priorPaid), unitIncrease: w.items.some((x) => x.type === "split_units"), asOfDate: "",
     stdMode: w.stdMode === "official" && w.official > 0 ? "official" : "computed", official: w.official ? String(w.official) : "", officialYear: "",
     idx: buildingIdx(w),
-    std: { structure: w.structure, usage: usageOf(w), landPrice: w.landPrice > 0 ? String(Math.round(w.landPrice)) : "",
+    std: { structure: w.structure, usage: usageOf(w), landPrice: w.landPrice > 0 ? String(Math.round(w.landPrice)) : "", landPriceYear: w.landPrice > 0 && w.landPriceYear ? String(w.landPriceYear) : "",
            builtYear: w.builtYear > 0 ? String(w.builtYear) : "", adjustment: "", adjKeys: [], ov: { structure: "", usage: "", location: "", residual: "" } },
     confirmed: {},
     ordinanceRate: "", smallReduction: "", aggravation: "", requiredSlots: "", costPerSlot: "",

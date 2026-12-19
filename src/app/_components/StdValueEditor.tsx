@@ -48,6 +48,7 @@ export function stdPayload(std: StdForm, usageFallback: UsageKey) {
     structure: stdStructure(std),
     usage: stdUsage(std, usageFallback),
     landPricePerSqm: pos(std.landPrice) != null ? Math.round(pos(std.landPrice)!) : null,
+    ...(pos(std.landPrice) != null && year(std.landPriceYear ?? "") != null ? { landPriceYear: year(std.landPriceYear ?? "") } : {}),
     builtYear: year(std.builtYear),
     ...(adj != null && adj !== 1 ? { adjustment: adj } : {}),
     ...(keys ? { adjustKeys: keys } : {}),
@@ -152,7 +153,7 @@ export function StdEditor({ std, setStd, asOfDate, usageFallback, registerStruct
         <span className="sv-name">위치</span>
         <span className="sv-text">
           <span className="sv-inline"><input type="number" inputMode="numeric" min={0} step={1000} value={std.landPrice} placeholder="개별공시지가" aria-label="㎡당 개별공시지가"
-            onChange={(e) => set({ landPrice: e.target.value })} /> 원/㎡</span>
+            onChange={(e) => set({ landPrice: e.target.value, landPriceYear: "" })} /> 원/㎡{std.landPriceYear ? ` (${std.landPriceYear}년 공시)` : ""}</span>
           <small>{f.location!.text}</small>
         </span>
         <IndexCell label="위치" table={f.location!.table} value={std.ov.location} onChange={setOv("location")} />

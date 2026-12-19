@@ -96,6 +96,7 @@ export const EstimateSchema = z.object({
       usage: usageKey,
       adjustKeys: z.array(adjustKey).max(8).optional(),
       landPricePerSqm: won.nullable().optional(),
+      landPriceYear: z.number().int().min(1990).max(2100).nullable().optional(),
       builtYear: builtYear.nullable().optional(),
       adjustment: index.optional(),
       overrides: z.object({ structure: index.optional(), usage: index.optional(), location: index.optional(), residual: z.number().positive().max(1).optional() }).optional(),

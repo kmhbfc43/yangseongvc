@@ -170,7 +170,8 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
     if (survey?.initial) restore(survey.initial);
     // 현장조사: 지수표 값(구조·공시지가·연도)이 비어 있으면 건축물대장·토지 정보를 바로 불러와 자동 적용
     const s0 = survey?.initial?.std;
-    if (survey && !s0?.landPrice && !s0?.builtYear && !s0?.structure) void pullRegistry();
+    // 하나라도 비어 있으면 불러옴 (이미 채운 값은 pullRegistry가 그대로 둠) — 특히 공시지가 → 위치지수
+    if (survey && (!s0?.landPrice || !s0?.builtYear || !s0?.structure)) void pullRegistry();
   }, [survey?.caseId]);
 
   /* ── survey: pull 건축물대장·토지 for the case and prefill ── */
@@ -227,6 +228,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
       // 대장 용도로 용도지수 행 (농가주택 → 전업농어가주택, 근린생활시설 → 근생). 주택은 기본값과 같아 비워 둠
       usage: x.usage || ((u) => (u && u !== "housing" ? u : ""))(usageFromRegister(p.forms.mainPurpose)),
       landPrice: x.landPrice || (p.estimateHints.landPricePerSqm != null ? String(Math.round(p.estimateHints.landPricePerSqm)) : ""),
+      landPriceYear: x.landPrice ? x.landPriceYear : (p.estimateHints.landPriceYear != null ? String(p.estimateHints.landPriceYear) : ""),
       builtYear: x.builtYear || yr,
     }));
   }

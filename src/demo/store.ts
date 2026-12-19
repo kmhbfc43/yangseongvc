@@ -13,7 +13,7 @@ export const PARTNER_TERMS = "2026-12-draft";
 
 export interface DemoFile { id: string; kind: string; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string; created_at: string }
 export interface DemoState {
-  v: 2; seq: number;
+  v: 3; seq: number;
   settings: Record<string, boolean | string>;
   offices: any[];
   cases: any[];
@@ -34,9 +34,14 @@ function office(id: string, name: string, rep: string, n: number, sigungu: strin
   };
 }
 
+/** 데모 예시 필지의 개별공시지가 (router의 대장·토지 예시와 같음) */
+export const DEMO_LAND_PRICE = { pricePerSqm: 182_000, year: 2026 };
+
 /** 1분 자가진단 엔진으로 예시 사건의 계산값을 만듦 (실제 화면과 같은 숫자) */
 function engineFor(a: Partial<EasyAnswers>) {
-  const ans: EasyAnswers = { violations: ["rooftop"], building: "multi_household", completed: "yes", size: "s660", residentialHalf: null, area: "a20", paid: "never", ...a } as EasyAnswers;
+  // 예시 필지의 공시지가로 위치지수까지 계산 (데모 대장 조회와 같은 값)
+  const ans: EasyAnswers = { violations: ["rooftop"], building: "multi_household", completed: "yes", size: "s660", residentialHalf: null, area: "a20", paid: "never",
+    std: { structure: "rc", landPricePerSqm: DEMO_LAND_PRICE.pricePerSqm }, ...a } as EasyAnswers;
   const r = easyCheck(ans, kstToday());
   const elig = r.engine.eligibility;
   const est = r.engine.estimate ? { ...r.engine.estimate, asOfDate: kstToday() } : null;
@@ -92,7 +97,7 @@ export function freshState(): DemoState {
     { id: "00000000-0000-4000-8000-0000000ap001", case_id: cases[0]!.id, office_id: O2, case_no: cases[0]!.case_no, address_public: cases[0]!.address_public, note: "이번 주 목요일 현장 방문 가능합니다.", est_fee_krw: 3_000_000, earliest_visit: kstToday(), status: "pending", created_at: ago(0, 5), decided_at: null },
   ];
   return {
-    v: 2, seq: 7,
+    v: 3, seq: 7,
     settings: { case_auto_assign: false, office_auto_approve: false, office_auto_dispatch: true, link_anonymous_cases_on_login: true, partner_terms_version: PARTNER_TERMS },
     offices, cases, applications,
     officeDocs: { [O1]: [{ name: "license-예시.pdf", created_at: ago(9), size: 180_000 }, { name: "officereg-예시.pdf", created_at: ago(9), size: 220_000 }] },
@@ -102,7 +107,7 @@ export function freshState(): DemoState {
 export function load(): DemoState {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { const s = JSON.parse(raw) as DemoState; if (s.v === 2) return s; }
+    if (raw) { const s = JSON.parse(raw) as DemoState; if (s.v === 3) return s; }
   } catch { /* 새로 만듦 */ }
   const s = freshState(); save(s); return s;
 }

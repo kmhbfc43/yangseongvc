@@ -63,6 +63,8 @@ export type StdValueInput =
       usage: UsageKey;
       /** 건물 부속토지 ㎡당 개별공시지가 (원). 없으면 위치지수 1.00 */
       landPricePerSqm?: number | null;
+      /** 공시지가 기준연도 (표시용) */
+      landPriceYear?: number | null;
       /** 신축(또는 증축) 연도. 없으면 경과연수 0 */
       builtYear?: number | null;
       adjustment?: number;
@@ -91,7 +93,7 @@ export function basePriceFor(asOfDate?: string | null, group: UsageGroup = "resi
 
 /** 지수표 계산의 요소별 내역 (구조·용도·위치·연도·가감). 표 값에 직접 입력 지수를 덮어씀 */
 export function stdBreakdown(p: {
-  base: number; year: number; structure: StructureKey; usage: UsageKey; landPricePerSqm?: number | null;
+  base: number; year: number; structure: StructureKey; usage: UsageKey; landPricePerSqm?: number | null; landPriceYear?: number | null;
   builtYear?: number | null; adjustment?: number; adjustKeys?: readonly AdjustKey[]; overrides?: IndexOverrides; label?: string;
 }): StdBreakdown {
   const warnings: string[] = [];
@@ -110,7 +112,7 @@ export function stdBreakdown(p: {
   const factors: StdFactor[] = [
     f("structure", "구조", st.label, st.index, ov.structure),
     f("usage", "용도", ut.label, ut.index, ov.usage),
-    f("location", "위치", loc ? `개별공시지가 ${Math.round(p.landPricePerSqm!).toLocaleString("ko-KR")}원/㎡ (${loc.bracket})` : "공시지가 없음", loc?.index ?? 1, ov.location),
+    f("location", "위치", loc ? `${p.landPriceYear ? `${p.landPriceYear}년 ` : ""}개별공시지가 ${Math.round(p.landPricePerSqm!).toLocaleString("ko-KR")}원/㎡ (${loc.bracket})` : "공시지가 없음", loc?.index ?? 1, ov.location),
     f("residual", "연도", p.builtYear ? `${p.builtYear}년 · ${age}년 경과 (내용연수 ${st.life}년, 매년 ${(st.rate * 100).toFixed(2)}%)` : "지은 해 모름", rr, ov.residual),
     f("adjustment", "가감", adj === 1 ? "가감산 없음" : p.adjustKeys?.length
       ? p.adjustKeys.map((k) => `${ADJUSTMENTS[k].label} ${ADJUSTMENTS[k].rate > 0 ? "+" : ""}${Math.round(ADJUSTMENTS[k].rate * 100)}%`).join(", ")
@@ -132,8 +134,8 @@ export function stdValueYearFor(asOfDate: string): number {
 }
 
 /** 지수표 계산 한 번 (건물 전체 또는 위반 항목 하나) */
-function computedPerSqm(base: number, year: number, s: StructureKey, u: UsageKey, landPrice: number | null | undefined, builtYear: number | null | undefined, adj: number, label: string, overrides?: IndexOverrides, adjustKeys?: readonly AdjustKey[]) {
-  const b = stdBreakdown({ base, year, structure: s, usage: u, landPricePerSqm: landPrice, builtYear, adjustment: adj, adjustKeys, overrides, label });
+function computedPerSqm(base: number, year: number, s: StructureKey, u: UsageKey, landPrice: number | null | undefined, builtYear: number | null | undefined, adj: number, label: string, overrides?: IndexOverrides, adjustKeys?: readonly AdjustKey[], landPriceYear?: number | null) {
+  const b = stdBreakdown({ base, year, structure: s, usage: u, landPricePerSqm: landPrice, landPriceYear, builtYear, adjustment: adj, adjustKeys, overrides, label });
   const part = (x: StdFactor) => `${x.name} ${x.index}${x.overridden ? "(직접 수정)" : x.key === "structure" || x.key === "location" || x.key === "residual" || x.key === "usage" || (x.key === "adjustment" && adjustKeys?.length) ? `(${x.text})` : ""}`;
   const fs = b.factors.slice(1).filter((x) => x.key !== "adjustment" || x.index !== 1);
   const factors: LineFactor[] = b.factors.map((x) => ({
@@ -190,7 +192,7 @@ export function stdValuePerSqm(
       if (b.note) warnings.push(b.note);
       year = b.year; base = b.base;
     }
-    const c = computedPerSqm(base, year, i.structure, i.usage, i.landPricePerSqm, i.builtYear, i.adjustment ?? 1, "건물", i.overrides, i.adjustKeys);
+    const c = computedPerSqm(base, year, i.structure, i.usage, i.landPricePerSqm, i.builtYear, i.adjustment ?? 1, "건물", i.overrides, i.adjustKeys, i.landPriceYear);
     return { perSqm: c.perSqm, estimated: true, valueYear: i.basePrice == null ? year : null, warnings: [...warnings, ...c.warnings], line: c.line };
   }
   if (base == null) {
