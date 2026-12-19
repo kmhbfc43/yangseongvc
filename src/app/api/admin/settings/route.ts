@@ -12,10 +12,15 @@ export async function GET() {
   } catch (e) { return fail(e); }
 }
 
-const Schema = z.object({
-  key: z.enum(["office_auto_approve", "office_auto_dispatch", "link_anonymous_cases_on_login", "case_auto_assign"]),
-  value: z.boolean(),
-});
+const Schema = z.union([
+  z.object({
+    key: z.enum(["office_auto_approve", "office_auto_dispatch", "link_anonymous_cases_on_login", "case_auto_assign"]),
+    value: z.boolean(),
+  }),
+  // 배정 요청 수락 기한(시간), 보수 조정 요청 횟수(0 = 제한 없음)
+  z.object({ key: z.literal("offer_response_hours"), value: z.number().int().min(1).max(720) }),
+  z.object({ key: z.literal("fee_change_max_requests"), value: z.number().int().min(0).max(20) }),
+]);
 
 /** 관리자: 설정 변경 (예: 사무소 자동 승인 켜기/끄기) */
 export async function POST(req: Request) {

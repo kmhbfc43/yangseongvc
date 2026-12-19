@@ -47,6 +47,8 @@ LEGAL_REVIEW.md      checklist for the licensed architect
 | PUT | /api/cases/:id/survey | assigned architect | save survey; server recomputes eligibility + fees |
 | POST | /api/cases/:id/contract | assigned architect | propose / re-propose contract |
 | POST | /api/cases/:id/contract/sign | applicant | sign `{feeSeen}` → stage `contracted` |
+| POST | /api/cases/:id/contract/adjust | applicant | before signing: ask to change the fee `{feeKrw?, reason?}` (cookie token or account); one open request at a time, setting `fee_change_max_requests` |
+| POST | /api/cases/:id/contract/answer | assigned architect | answer the open fee request `{newFeeKrw?, note?}` — new fee re-proposes, empty keeps the fee |
 | POST | /api/cases/:id/stage | parties | `{to, note?, filedAt?}` |
 | GET | /api/address?q= | anyone | 도로명주소 search → candidates + parcel codes (PNU) |
 | POST | /api/lookup | signed-in | registry preview for a parcel (nothing stored) |
@@ -55,10 +57,13 @@ LEGAL_REVIEW.md      checklist for the licensed architect
 | POST | /api/cases/:id/withdraw | applicant | withdraw before contract (cookie token or account) |
 | POST | /api/me/link-cases | signed-in | move cookie cases into the account (setting `link_anonymous_cases_on_login`) |
 | GET | /api/settings | anyone | public settings |
-| GET/POST | /api/admin/settings | admin | `office_auto_approve`, `office_auto_dispatch`, `link_anonymous_cases_on_login` |
+| GET/POST | /api/admin/settings | admin | `office_auto_approve`, `office_auto_dispatch`, `link_anonymous_cases_on_login`, `case_auto_assign`, `offer_response_hours`, `fee_change_max_requests` |
 | POST | /api/offices | signed-in | register office (auto-approved or pending, per setting) |
 | POST | /api/admin/offices/:id | admin | approve / suspend / dispatch on-off |
 | POST | /api/admin/cases/:id/lock | admin | lock / unlock |
+| POST | /api/admin/cases/:id/offer | admin | 배정 요청 `{officeId, note?}`: the office must accept within `offer_response_hours`; offices that already applied and the operator office are assigned at once |
+| POST | /api/admin/offers/:id/cancel | admin | cancel a pending 배정 요청 |
+| POST | /api/partner/offers/:id | office member | accept / decline a 배정 요청 `{accept, reason?}` |
 
 ## Run
 

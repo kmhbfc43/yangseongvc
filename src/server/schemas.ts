@@ -166,6 +166,18 @@ export const ContractSchema = z.object({
 });
 
 export const SignSchema = z.object({ feeSeen: won });
+
+/** 소유자: 계약 전 보수 조정 요청 (희망 금액이나 사유 중 하나는 필요) */
+export const FeeRequestSchema = z.object({
+  feeKrw: won.nullable().optional(),
+  reason: z.string().trim().max(1000).optional(),
+}).refine((x) => x.feeKrw != null || (x.reason ?? "").length > 0, "희망 금액이나 사유를 적어 주세요.");
+/** 건축사: 조정 요청에 답 (금액을 비우면 현재 금액 유지) */
+export const FeeAnswerSchema = z.object({ newFeeKrw: won.nullable().optional(), note: z.string().trim().max(1000).optional() });
+/** 관리자: 배정 요청 */
+export const OfferSchema = z.object({ officeId: z.string().uuid(), note: z.string().trim().max(500).optional() });
+/** 사무소: 배정 요청 수락·거절 */
+export const OfferResponseSchema = z.object({ accept: z.boolean(), reason: z.string().trim().max(500).optional() });
 export const ClaimSchema = z.object({ officeId: z.string().uuid() });
 
 /** The calculator's raw form (selfCheckForm.ts) — kept only to reopen the form; capped at 60 KB */

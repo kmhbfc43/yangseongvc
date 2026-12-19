@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { CitizenCase } from "@/server/cases";
 import { api, fmtDateTime, won } from "../_components/api";
 import { StagePill } from "../_components/StageBar";
+import { FeeHistory, FeeRequestForm } from "../_components/FeeTalk";
 import { JourneyStrip, NextSteps, journeyStageLabel, OWNER_NEXT as NEXT_STEP } from "../_components/Journey";
 
 type Data = { signedIn: boolean; cookieCases: CitizenCase[]; accountCases: CitizenCase[]; canLinkCookieCases: boolean };
@@ -44,6 +45,7 @@ function CaseCard({ c, onChanged }: { c: CitizenCase; onChanged: () => void }) {
           <strong>용역계약 {c.citizenSigned ? "(체결됨)" : c.architectSigned ? "(건축사 서명 완료 — 확인 후 서명해 주세요)" : "(작성 중)"}</strong>
           <div>용역비 {won(c.contractFee)} (부가세·과태료·세금 별도 여부는 계약 범위를 확인하세요)</div>
           {c.contractScope && <div style={{ whiteSpace: "pre-wrap", marginTop: 4 }}>{c.contractScope}</div>}
+          <FeeHistory requests={c.feeRequests ?? []} />
         </div>
       )}
       {error && <div className="note bad">{error}</div>}
@@ -61,6 +63,8 @@ function CaseCard({ c, onChanged }: { c: CitizenCase; onChanged: () => void }) {
           }}>신청 철회</button>
         )}
       </div>
+      {canSign && !(c.feeRequests ?? []).some((r) => r.status === "open") && <div style={{ marginTop: 6 }}><FeeRequestForm caseId={c.id} currentFee={c.contractFee!} onDone={onChanged} /></div>}
+      {canSign && (c.feeRequests ?? []).some((r) => r.status === "open") && <p className="small muted" style={{ margin: "6px 0 0" }}>금액 조정 요청을 보냈습니다. 건축사가 답하면 여기에 보입니다. 지금 금액이 괜찮으면 그대로 서명해도 됩니다.</p>}
       <p className="small muted" style={{ margin: "6px 0 0" }}>접수 {fmtDateTime(c.createdAt)}{c.filedAt ? ` · 시·군·구청 신고 ${c.filedAt}` : ""}</p>
     </div>
   );

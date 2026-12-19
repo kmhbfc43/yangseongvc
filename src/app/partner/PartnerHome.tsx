@@ -2,7 +2,7 @@
 import { josa } from "@/josa";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import type { Application, OpenCall, PartnerOffice } from "@/server/partner";
+import type { Application, Offer, OpenCall, PartnerOffice } from "@/server/partner";
 import type { Me } from "@/server/me";
 import { api, fmtDateTime, won } from "../_components/api";
 import { StagePill } from "../_components/StageBar";
@@ -16,11 +16,57 @@ const APP_STATUS: Record<Application["status"], [string, string]> = {
   pending: ["배정 대기", "warn"], accepted: ["배정됨", "ok"], declined: ["배정 안 됨", ""], withdrawn: ["취소·반환", ""],
 };
 type Settings = { case_auto_assign: boolean; partner_terms_version: string; office_auto_approve: boolean };
-type MyCase = { id: string; case_no: string; stage: string; address: string; building_type: string | null; est_violation_area: number | null; office_id: string; created_at: string; updated_at: string; contracts: { citizen_signed_at: string | null } | null };
-type Overview = { me: Me; settings: Settings | null; offices: PartnerOffice[]; calls: OpenCall[]; applications: Application[]; cases: MyCase[] };
+type MyCase = { id: string; case_no: string; stage: string; address: string; building_type: string | null; est_violation_area: number | null; office_id: string; created_at: string; updated_at: string; contracts: { citizen_signed_at: string | null } | null; fee_change_requests?: { status: string }[] };
+type Overview = { me: Me; settings: Settings | null; offices: PartnerOffice[]; calls: OpenCall[]; applications: Application[]; offers?: Offer[]; cases: MyCase[] };
 type Tab = "calls" | "apps" | "cases" | "office";
 
 const kstToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+
+/** 운영 사무소가 보낸 배정 요청: 수락하면 배정, 거절하면 사건은 열린 요청에 남음 */
+function OfferCard({ f, call, onChanged }: { f: Offer; call: OpenCall | undefined; onChanged: (msg: string) => void }) {
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function respond(accept: boolean) {
+    if (accept && !window.confirm(`${josa(f.case_no, "을/를")} 맡습니다. 수락하면 바로 배정되고 정확한 주소와 소유자 연락처가 열립니다.`)) return;
+    setBusy(true); setError("");
+    try {
+      await api(`/api/partner/offers/${f.id}`, { body: { accept, ...(reason.trim() ? { reason: reason.trim() } : {}) } });
+      onChanged(accept ? `${josa(f.case_no, "을/를")} 수락했습니다. 「내 사건」에서 계약을 제안하세요.` : `${f.case_no} 배정 요청을 거절했습니다.`);
+    } catch (e) { setError((e as Error).message); setBusy(false); }
+  }
+  return (
+    <div className="case offer">
+      <div className="top"><span className="no">{f.case_no}</span><span className="pill warn">배정 요청 · {fmtDateTime(f.expires_at)}까지</span></div>
+      <div className="addr">{f.address_public}</div>
+      {call && (
+        <p className="small muted" style={{ margin: "0 0 4px" }}>
+          {[call.building_type && TYPE[call.building_type], call.violation_summary, call.est_violation_area != null && `위반 약 ${call.est_violation_area}㎡`,
+            call.self_check_total != null && `자가진단 ${won(call.self_check_total)}`, call.self_check_verdict && VERDICT[call.self_check_verdict]].filter(Boolean).join(" · ")}
+        </p>
+      )}
+      {f.note && <p className="small" style={{ margin: "0 0 6px", whiteSpace: "pre-wrap" }}>운영 사무소: {f.note}</p>}
+      {error && <div className="note bad">{error}</div>}
+      {declining ? (
+        <div>
+          <label className="f"><span>거절 사유 (선택, 운영 사무소에만 보임)</span>
+            <input type="text" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="예: 이번 달 일정이 찼습니다" />
+          </label>
+          <div className="actions" style={{ justifyContent: "flex-start" }}>
+            <button className="btn small" disabled={busy} onClick={() => respond(false)}>거절 보내기</button>
+            <button className="btn small ghost" disabled={busy} onClick={() => setDeclining(false)}>돌아가기</button>
+          </div>
+        </div>
+      ) : (
+        <div className="actions" style={{ justifyContent: "flex-start" }}>
+          <button className="btn small" disabled={busy} onClick={() => respond(true)}>수락</button>
+          <button className="btn small ghost" disabled={busy} onClick={() => setDeclining(true)}>거절</button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ── 가입 전 ────────────────────────────────────────────────────────────────
 function Join({ settings, onDone }: { settings: Settings; onDone: (msg: string) => void }) {
@@ -302,6 +348,7 @@ export default function PartnerHome() {
   const cases = d.cases.filter((c) => c.office_id === office.id);
   const activeCases = cases.filter((c) => !["approved", "rejected", "withdrawn"].includes(c.stage));
   const effectiveTab: Tab = office.status === "approved" ? tab : "office";
+  const offers = (d.offers ?? []).filter((f) => f.office_id === office.id && f.status === "pending" && new Date(f.expires_at).getTime() > Date.now());
 
   return (
     <>
@@ -335,6 +382,14 @@ export default function PartnerHome() {
             }}>약관을 읽었고 동의합니다</button>
           </div>
         </div>
+      )}
+
+      {office.status === "approved" && offers.length > 0 && (
+        <section className="card">
+          <h2>배정 요청 ({offers.length})</h2>
+          <p className="sub">운영 사무소가 이 사건을 맡아 줄 수 있는지 묻습니다. 기한 안에 수락하면 배정되고, 거절하거나 기한이 지나면 다른 사무소에 넘어갑니다.</p>
+          {offers.map((f) => <OfferCard key={f.id} f={f} call={d.calls.find((c) => c.case_id === f.case_id)} onChanged={changed} />)}
+        </section>
       )}
 
       <div className="tabs" role="tablist" aria-label="참여 사무소 메뉴">
@@ -411,6 +466,7 @@ export default function PartnerHome() {
                 {c.building_type ? TYPE[c.building_type] : "유형 미입력"}{c.est_violation_area ? ` · 위반 약 ${c.est_violation_area}㎡` : ""} · 최근 변경 {fmtDateTime(c.updated_at)}
                 {c.stage === "claimed" && !c.contracts?.citizen_signed_at ? " · 계약 전" : ""}
               </p>
+              {c.fee_change_requests?.some((r) => r.status === "open") && <p className="case-next"><strong>보수 조정 요청</strong> 소유자가 계약 금액 조정을 요청했습니다. 열어서 답해 주세요.</p>}
               <Link className="btn small" href={`/partner/cases/${c.id}`}>열기 (연락처·계약·현장조사)</Link>
             </div>
             ))}
