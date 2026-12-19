@@ -374,7 +374,7 @@ export default function EasyCheck() {
                 ? ` 늘린 부분은 「${STRUCTURES[result.basis.structure].label}」로 계산했습니다.`
                 : " 늘린 부분은 건물과 같은 구조로 계산했습니다.")}
               {result.basis.built && ` 지은 해는 ${result.basis.built.high}년으로 넣었습니다${result.basis.built.low !== result.basis.built.high ? ` (범위의 낮은 쪽은 ${result.basis.built.low}년${result.basis.lowAsPanel ? ", 샌드위치 판넬" : ""})` : ""}.`}
-              {!result.basis.fromAddress && ` 주소를 고르지 않아 위치지수 1${result.basis.built?.known ? "" : ", 잔가율 0.8"}을 가정했습니다 (주소를 고르면 개별공시지가로 계산합니다).`}
+              {!result.basis.fromAddress && ` 주소를 고르지 않아 위치지수 1${result.basis.built ? "" : ", 잔가율 0.8"}을 가정했습니다 (주소를 고르면 개별공시지가로 계산합니다).`}
             </p>
           } />
         )}

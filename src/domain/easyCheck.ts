@@ -168,14 +168,15 @@ function estimateFor(a: EasyAnswers, area: number, small: boolean, paidRounds: n
   const base: Omit<CaseEstimateInput, "fine"> = {
     asOfDate,
     // 주소로 공시지가를 불러왔으면 지수표로. 넓이가 안 늘어나는 위반(방 쪼개기·용도변경)은 건물 자체의 사용승인 연도로,
-    // 아니면 상세 계산기의 기본값과 같은 추정 (구조·용도·위치 지수 1, 지은 해를 모르면 잔가율 0.8)
+    // 아니면 상세 계산기의 기본값과 같은 추정 (구조·용도·위치 지수 1, 잔가율은 늘린 부분이면 지은 해로·아니면 0.8)
     stdValue: a.std?.landPricePerSqm
       ? { mode: "computed", structure: a.std.structure ?? "rc", usage: a.building === "ngs_building" ? "commercial" : usageFromRegister(a.register?.mainPurpose) === "farm_house" ? "farm_house" : "housing", landPricePerSqm: a.std.landPricePerSqm,
           builtYear: !floor && a.std.builtYear ? a.std.builtYear : year }
       : (() => {
           const k = floor ? partFor(a, low) : null;
-          // 지은 때를 골랐거나 낮은 쪽이면 그 해의 잔가율, 아니면 기본값 0.8 (LEGAL_REVIEW D5)
-          const useYear = floor && (low || (a.partBuilt != null && a.partBuilt !== "unknown"));
+          // 늘린 부분은 그 해의 잔가율로 (모르면 높은 쪽 2023년 — 「모름」 범위가 어떤 답의 범위든 포함하도록).
+          // 넓이가 안 늘어나는 위반은 건물 지은 해를 모르므로 기본값 0.8 (LEGAL_REVIEW D5)
+          const useYear = floor;
           const age = Math.max(0, basePriceFor(asOfDate).year - year);
           const st = STRUCTURES[k ?? "rc"];
           return { mode: "estimated" as const, structureIndex: k ? STRUCTURES[k].index : 1, usageIndex: 1, locationIndex: 1, residualRate: useYear ? residualRate(k ?? "rc", age) : 0.8,
@@ -345,9 +346,9 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
     if (a.violations.some(createsFloor)) {
       const [y0, y1] = BUILT_RANGE[a.partBuilt ?? "unknown"];
       notes.push(a.partBuilt && a.partBuilt !== "unknown"
-        ? `늘린 부분을 지은 해는 ${y0}~${y1}년으로 계산했습니다. 오래될수록 금액이 줄어듭니다.`
-        : `늘린 부분을 언제 지었는지 몰라 낮은 쪽은 ${y0}년, 높은 쪽은 ${y1}년에 지은 것으로 계산했습니다. 오래될수록 금액이 크게 줄어들므로, 항공사진 등으로 지은 때를 확인하면 범위가 좁아집니다.`);
-      if (structUnknown(a)) notes.push("늘린 부분의 구조를 몰라 낮은 쪽은 샌드위치 판넬, 높은 쪽은 건물과 같은 구조로 계산했습니다. 구조를 고르면 범위가 좁아집니다.");
+        ? `지은 해는 ${y0}~${y1}년으로 계산했습니다. 오래될수록 금액이 줄어듭니다.`
+        : `언제 지었는지 몰라 낮은 쪽은 ${y0}년, 높은 쪽은 ${y1}년에 지은 것으로 계산했습니다. 오래될수록 금액이 크게 줄어들므로, 항공사진 등으로 지은 때를 확인하면 범위가 좁아집니다.`);
+      if (structUnknown(a)) notes.push("그 부분의 구조를 몰라 낮은 쪽은 샌드위치 판넬, 높은 쪽은 건물과 같은 구조로 계산했습니다. 구조를 고르면 범위가 좁아집니다.");
     }
     if (smallKnown) notes.push("60㎡ 이하 세대라서 이행강제금을 최대 감경(절반)으로 계산했습니다. 지자체 조례에 따라 덜 줄어 금액이 높아질 수 있습니다.");
     else if (smallPossible) notes.push("세대 넓이가 60㎡ 이하라면 지자체 조례에 따라 이행강제금이 최대 절반까지 줄어듭니다. 범위의 낮은 쪽이 그 경우입니다.");

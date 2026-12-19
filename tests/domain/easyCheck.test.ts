@@ -45,11 +45,11 @@ describe("1분 자가진단 판단", () => {
 describe("1분 자가진단 금액 범위", () => {
   it("범위의 양 끝이 상세 엔진 계산과 정확히 같음 (단독 20㎡ 증축, 10~20㎡ 구간)", () => {
     const r = easyCheck(base, AS_OF)!;
-    // 낮은 쪽은 구조·지은 때를 몰라 샌드위치 판넬(0.55)·2000년(잔가율 10%)로, 높은 쪽은 건물 구조(1.0)·기본 잔가율 0.8 (2026-12-19)
+    // 낮은 쪽은 구조·지은 때를 몰라 샌드위치 판넬(0.55)·2000년(잔가율 10%)로, 높은 쪽은 건물 구조(1.0)·2023년(철근콘크리트 3년 경과 0.9325) (2026-12-19)
     const est = (area: number, kind: "unpermitted" | "unreported" = "unpermitted") => estimateCase({
       asOfDate: AS_OF, stdValue: kind === "unreported"
         ? { mode: "estimated", structureIndex: 0.55, usageIndex: 1, locationIndex: 1, residualRate: 0.1 }
-        : { mode: "estimated", structureIndex: 1, usageIndex: 1, locationIndex: 1, residualRate: 0.8 },
+        : { mode: "estimated", structureIndex: 1, usageIndex: 1, locationIndex: 1, residualRate: 0.9325 },
       items: [{ id: "x", label: "x", kind, areaSqm: area, previouslyPenalized: false, createsFloorArea: true, smallTestArea: null }],
       penalty: { isResidential: true, areaForSmallTest: null, otherItemsQualifyForReduction: false },
       fine: { priorPenaltyCount: 0, priorPenaltyPaid: 0 }, tax: {}, parking: { unitIncreasingMajorRepair: false, neighborhoodFacilityHousing: false },
@@ -256,13 +256,15 @@ describe("늘린 부분을 지은 때 (2026-12-19: 2023년 고정이라 오래�
     expect(same.cost!.fine.low).toBeGreaterThan(panel.cost!.fine.low);
     expect(same.basis!.lowAsPanel).toBe(false);
   });
-  it("주소 없이도 지은 때를 고르면 그 해의 잔가율로, 안 고르면 높은 쪽은 기본값 0.8", () => {
+  it("주소 없이도 그 해의 잔가율로 계산하고, 안 고르면 높은 쪽은 2023년", () => {
     const old = easyCheck({ ...base, partStructure: "panel", partBuilt: "old" }, AS_OF);
     expect(old.engine.result!.stdValue.line.formula).toMatch(/잔가율 0\.1 /);
     const unknown = easyCheck({ ...base, partStructure: "panel" }, AS_OF);
-    expect(unknown.engine.result!.stdValue.line.formula).toMatch(/잔가율 0\.8 /);
+    expect(unknown.engine.result!.stdValue.line.formula).toMatch(/잔가율 0\.73 /);
     expect(old.cost!.fine.high).toBeLessThan(unknown.cost!.fine.high / 3);
     expect(unknown.cost!.fine.low).toBe(old.cost!.fine.low);
+    // 넓이가 안 늘어나는 위반은 건물 지은 해를 모르므로 기본값 0.8 그대로
+    expect(easyCheck({ ...base, violations: ["split_units"] }, AS_OF).engine.result!.stdValue.line.formula).toMatch(/잔가율 0\.8 /);
   });
   it("넓이가 안 늘어나는 위반은 건물 사용승인 연도로 계산한다 (예전에는 2023년)", () => {
     const b = { ...base, violations: ["split_units" as const], std: { structure: "rc" as const, landPricePerSqm: 3_000_000 } };
@@ -271,5 +273,20 @@ describe("늘린 부분을 지은 때 (2026-12-19: 2023년 고정이라 오래�
     expect(y1995.cost!.fine.high).toBeLessThan(asNew.cost!.fine.high);
     expect(y1995.engine.result!.stdValue.line.formula).toMatch(/1995년/);
     expect(y1995.basis!.built).toBeNull();
+  });
+  it("「모름」의 범위는 어떤 답을 골랐을 때의 범위든 포함한다 (주소 유무·구조·지은 때 모든 조합)", () => {
+    const addrStd = { structure: "rc" as const, landPricePerSqm: 3_000_000 };
+    for (const std of [undefined, addrStd]) for (const ps of [undefined, "same", "unknown", "panel", "rc", "block"] as const) {
+      const yearUnknown = easyCheck({ ...base, std, partStructure: ps }, AS_OF).cost!.fine;
+      const structUnknown = (pb: "recent" | "mid" | "old") => easyCheck({ ...base, std, partStructure: "unknown", partBuilt: pb }, AS_OF).cost!.fine;
+      for (const pb of ["recent", "mid", "old"] as const) {
+        const k = easyCheck({ ...base, std, partStructure: ps, partBuilt: pb }, AS_OF).cost!.fine;
+        expect(k.low).toBeLessThanOrEqual(k.high);
+        expect(k.high).toBeLessThanOrEqual(yearUnknown.high);
+        expect(k.low).toBeGreaterThanOrEqual(yearUnknown.low);
+        // 구조를 모를 때의 범위도 건물과 같음·판넬을 고른 범위를 포함 (판넬보다 지수가 낮은 구조는 고른 쪽이 더 낮을 수 있음)
+        if (ps === "same" || ps === "panel" || ps === "rc") { expect(k.high).toBeLessThanOrEqual(structUnknown(pb).high); expect(k.low).toBeGreaterThanOrEqual(structUnknown(pb).low); }
+      }
+    }
   });
 });
