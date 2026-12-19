@@ -122,7 +122,7 @@ const PART_STRUCTS: { v: EasyPartStruct; t: string; d: string }[] = [
   PS("block", "시멘트 블록", "구멍 뚫린 회색 블록"),
   PS("wood", "나무 (목조)", ""),
   PS("log", "통나무", "통나무를 쌓아 지음"),
-  { v: "unknown", t: "잘 모르겠어요", d: "건물과 같은 구조로 계산합니다 (조금 높게 나올 수 있음)" },
+  { v: "unknown", t: "잘 모르겠어요", d: "낮은 쪽은 샌드위치 판넬, 높은 쪽은 건물과 같은 구조로 계산합니다" },
 ];
 
 const PAID: { v: EasyPaid; t: string }[] = [
