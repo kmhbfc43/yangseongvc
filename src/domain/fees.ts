@@ -295,6 +295,10 @@ export function penaltyPerRound(
     warnings.push("소규모 주거 감경률을 조례 확인 없이 최대 50%로 가정했습니다.");
   const aggr = Math.min(Math.max(ctx.aggravation ?? 0, 0), RULES.aggravationMax.value);
 
+  // 별표 15: 용도변경(제1호의2)은 「용도변경을 한 부분」, 무허가 대수선(제1호, 세대·가구 간 경계벽 증설 등)은 범위 한정 문구가 없음 (LEGAL_REVIEW C7)
+  if (items.some((it) => it.kind === "other"))
+    warnings.push("대수선·용도변경 항목은 넣은 넓이의 시가표준액 10%로 계산했습니다. 세대·가구 간 경계벽 증설 같은 무허가 대수선은 건축물 전체 시가표준액이 기준이라는 법제처 해석이 있어 금액이 훨씬 커질 수 있습니다 — 건축사 확인 필요.");
+
   const results = items.map((it): PenaltyItemResult => {
     const lines: Line[] = [];
     let amount: number;
@@ -363,6 +367,9 @@ export function specialActFine(penalty: ReturnType<typeof penaltyPerRound>, i: F
   }
   if (i.priorPenaltyCount === 0 && penalty.items.some((r) => r.item.previouslyPenalized))
     warnings.push("부과 횟수가 0인데 '기부과' 표시된 항목이 있어 신규 위반으로 계산했습니다.");
+  // 부과 이력을 넣었는데 어느 항목인지 표시가 없으면 전부 추가 위반(제1항 제2호)으로 계산되어 기납부액이 빠지지 않음
+  if (i.priorPenaltyCount > 0 && penalty.items.length > 0 && !penalty.items.some((r) => r.item.previouslyPenalized))
+    warnings.push(`이행강제금 부과 이력(${i.priorPenaltyCount}회)을 넣었지만 '기부과'로 표시한 위반 항목이 없어, 모든 항목을 추가 위반으로 보고 이미 낸 금액을 빼지 않았습니다. 이미 부과된 위반 항목에 표시하세요.`);
 
   // 제1항: 부과 이력 없음(1호) 또는 추가 위반(2호)
   let fine1 = newPart * m;

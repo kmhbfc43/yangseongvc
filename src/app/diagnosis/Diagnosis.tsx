@@ -182,8 +182,9 @@ function compute(w: W) {
     id: x.id, label: `${i + 1}. ${V_LABEL[x.type]}`, kind: kindOf(x), areaSqm: r2(x.area), previouslyPenalized: penalizedOf(x), createsFloorArea: ADDS_FLOOR(x.type),
     ...(type === "multi_unit" ? { smallTestArea: r2(unitAfter) } : {}),
     // 위반 부분 자기 구조·지은 해 (증축연도를 신축연도로)
-    ...(x.structure !== "same" ? { structure: x.structure as StructureKey } : {}),
-    builtYear: x.year,
+    // 넓이가 안 늘어나는 항목(방 쪼개기·근생→주택)은 화면에서 구조·연도를 묻지 않으므로 보내지 않음 → 건물의 구조·사용승인 연도로 계산
+    ...(ADDS_FLOOR(x.type) && x.structure !== "same" ? { structure: x.structure as StructureKey } : {}),
+    ...(ADDS_FLOOR(x.type) ? { builtYear: x.year } : {}),
   }));
   const kst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   const estimate = engineItems.length ? {
@@ -204,7 +205,7 @@ function compute(w: W) {
     legalTotal: String(w.legalTotal || ""), legalResi: String(w.allResidential ? w.legalTotal || "" : w.legalResi || ""),
     units: type === "multi_unit" ? [{ unit: "우리 세대", legal: String(w.unitLegal || "") }] : [],
     violations: items.map((x, i) => ({ id: x.id, label: `${i + 1}. ${V_LABEL[x.type]}`, kind: kindOf(x), area: String(x.area), residential: true, createsFloorArea: ADDS_FLOOR(x.type), previouslyPenalized: penalizedOf(x), unit: type === "multi_unit" ? "우리 세대" : "",
-      structure: x.structure !== "same" ? x.structure as StructureKey : "", builtYear: x.year ? String(x.year) : "", ov: { structure: "", residual: "" }, usage: "" })),
+      structure: ADDS_FLOOR(x.type) && x.structure !== "same" ? x.structure as StructureKey : "", builtYear: ADDS_FLOOR(x.type) && x.year ? String(x.year) : "", ov: { structure: "", residual: "" }, usage: "" })),
     zones: w.zones.map((z) => ({ zone: z, note: "", exceptionApplies: false })),
     nfHousing: nf, nfSince: w.nfSince, detachedMax: "", road: w.road === "ok" ? "4" : w.road === "narrow" ? "2.5" : "",
     landRight: w.landRight, unpaid: w.unpaid, unpaidAmount: w.unpaidAmount ? String(w.unpaidAmount) : "",

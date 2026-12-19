@@ -287,6 +287,8 @@ export function easyCheck(a: EasyAnswers, asOfDate: string | null = null): EasyR
     toCheck();
     reasons.push({ tone: "check", text: `${BUILDING_NAME[a.building]}으로 고르셨는데, 상가(근린생활시설)를 집으로 쓴다고 하셨습니다. 건물 일부가 상가로 등록되어 있는지 건축물대장으로 확인해야 합니다.` });
   }
+  if (a.violations.includes("split_units"))
+    notes.push("방을 나눠 세대를 늘린 경우의 과태료는 나눈 부분의 넓이로 계산했습니다. 관할 구청이 건물 전체를 기준으로 계산하면 금액이 훨씬 커질 수 있어, 건축사가 반드시 확인합니다.");
   if (a.violations.includes("split_units") && !isNgs(a))
     notes.push("방을 나눠 세대를 늘린 경우 주차장 설치(또는 설치비 납부) 대상이 될 수 있습니다. 지자체 조례로 완화되기도 합니다.");
   const known = a.violations.filter((v) => v !== "unknown");
