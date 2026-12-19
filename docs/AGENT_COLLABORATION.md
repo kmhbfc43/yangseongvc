@@ -40,6 +40,15 @@ What it does and doesn't do:
 
 If CI fails on your change, fix it before merging. If it fails on `main` too, the cause is already on `main`: fix that first, in its own small PR.
 
+## Production database: applied migrations
+
+Production (Supabase project `yangseong`) records each migration under the time it was **applied**, not the file name. Check `list_migrations` before applying, and add a row here when you apply one.
+
+| Applied (UTC) | File | Applied by | Notes |
+|---|---|---|---|
+| 2026-12-19 08:32 | `20261219000009_offers_and_fee_requests.sql` | chat Claude | |
+| 2026-12-19 ~08:45 | `20261219000010_submission_file_kinds.sql` | Claude Code (PR #5) | adds 10 `file_kind` values; applied **before** PR #5 merged so uploads work on deploy. Enum values can't be dropped without recreating the type |
+
 ## Prospects (worth setting up next)
 
 | Step | Effort | What it prevents |
