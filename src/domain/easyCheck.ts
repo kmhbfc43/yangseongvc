@@ -18,13 +18,10 @@ export type EasySize = "s60" | "s85" | "s165" | "s330" | "s660" | "over" | "unkn
 export type EasyArea = "a10" | "a20" | "a33" | "a66" | "a100" | "a165" | "a330" | "unknown";
 export type EasyPaid = "never" | "1" | "2" | "3" | "4" | "5plus" | "unknown";
 /** 늘린 부분(옥탑·확장·별채)을 무엇으로 지었는지 — 시가표준액 구조지수가 달라짐 */
-export type EasyPartStruct = "same" | "panel" | "light_steel" | "steel" | "brick" | "block" | "wood" | "unknown";
-export const PART_STRUCT: Record<Exclude<EasyPartStruct, "same" | "unknown">, StructureKey> = {
-  panel: "panel", light_steel: "light_steel", steel: "steel", brick: "brick", block: "block", wood: "wood",
-};
+export type EasyPartStruct = "same" | "unknown" | StructureKey;
 /** 늘린 부분의 구조 (건물과 같거나 모르면 null = 건물 구조로 계산) */
 export const partStructureKey = (p: EasyPartStruct | undefined): StructureKey | null =>
-  p && p !== "same" && p !== "unknown" ? PART_STRUCT[p] : null;
+  p && p !== "same" && p !== "unknown" && p in STRUCTURES ? p : null;
 
 export interface EasyAnswers {
   violations: EasyViolation[];

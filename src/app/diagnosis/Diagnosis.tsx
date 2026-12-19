@@ -72,10 +72,10 @@ const manwon = (n: number) => (n >= 10000 ? `${Math.round(n / 10000).toLocaleStr
 let seq = 0;
 // 옥탑은 판넬로 짓는 경우가 많아 판넬을 기본으로, 나머지는 건물과 같은 구조. 지은 해 모르면 2023년(가장 높게 계산)
 const newItem = (type: VType): Item => ({ id: `i${Date.now()}${++seq}`, type, area: type === "balcony" ? 5 : 15, permit: "unknown", penalized: false, structure: type === "rooftop" ? "panel" : "same", year: 2023 });
-const ITEM_STRUCT: [ItemStruct, string][] = [["same", "건물과 같음"], ["panel", "샌드위치 판넬"], ["light_steel", "경량철골"], ["steel", "철골"], ["brick", "벽돌"], ["block", "시멘트 블록"], ["wood", "목조"]];
+const ITEM_STRUCT: [ItemStruct, string][] = [["same", "건물과 같음"], ["rc", "철근콘크리트"], ["panel", "샌드위치 판넬"], ["light_steel", "경량철골"], ["steel", "철골"], ["container", "컨테이너"], ["brick", "벽돌"], ["block", "시멘트 블록"], ["wood", "목조"]];
 const MAIN_STRUCT: [StructureKey, string, string][] = [
   ["rc", "철근콘크리트", "대부분의 빌라·다가구"], ["brick", "벽돌(연와조)", "오래된 단독·다가구"], ["cement_brick", "시멘트벽돌", ""],
-  ["steel", "철골", ""], ["light_steel", "경량철골", ""], ["block", "블록", ""], ["panel", "샌드위치 판넬", ""], ["wood", "목조", ""],
+  ["src", "철골철근콘크리트", ""], ["steel", "철골", ""], ["light_steel", "경량철골", ""], ["block", "블록", ""], ["panel", "샌드위치 판넬", ""], ["wood", "목조", ""],
 ];
 const ALL_STRUCT = Object.keys(STRUCTURES) as StructureKey[];
 
@@ -95,11 +95,11 @@ function StructPick<T extends string>({ value, onChange, chips, sameLabel }: {
         <select className={`chip-select ${!inChips ? "on" : ""}`} aria-label="그 밖의 구조" value={inChips ? "" : value}
           onChange={(e) => e.target.value && onChange(e.target.value as T)}>
           <option value="">그 밖의 구조…</option>
-          {ALL_STRUCT.map((k) => <option key={k} value={k}>{STRUCTURES[k].label} ({STRUCTURES[k].index})</option>)}
+          {ALL_STRUCT.map((k) => <option key={k} value={k}>{STRUCTURES[k].label} ({STRUCTURES[k].index}){STRUCTURES[k].label.replace(/조$/, "구조") !== STRUCTURES[k].building ? ` — 대장: ${STRUCTURES[k].building}` : ""}</option>)}
         </select>
       </div>
       <p className="small muted" style={{ margin: "6px 0 0" }}>
-        {key ? <>계산: <strong>{STRUCTURES[key].label}</strong> · 구조지수 {STRUCTURES[key].index} · 내용연수 {STRUCTURES[key].life}년</> : <>계산: {sameLabel ?? "건물과 같은 구조"}</>}
+        {key ? <>계산: <strong>{STRUCTURES[key].label}</strong> · 구조지수 {STRUCTURES[key].index} · 내용연수 {STRUCTURES[key].life}년 · 신고서에는 {STRUCTURES[key].building}</> : <>계산: {sameLabel ?? "건물과 같은 구조"}</>}
         <span className="muted"> (훈령 제417호 별표 4·7)</span>
       </p>
     </>

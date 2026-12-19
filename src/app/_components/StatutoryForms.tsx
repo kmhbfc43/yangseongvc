@@ -8,7 +8,7 @@ import { compactSiteAddress } from "@/domain/address";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { EligibilityResult } from "@/domain/eligibility";
 import type { CaseEstimate } from "@/domain/fees";
-import { STRUCTURES } from "@/domain/stdValueTables";
+import { STRUCTURES, taxStructureOptions } from "@/domain/stdValueTables";
 import type { FormState } from "./selfCheckForm";
 import type { DocMeta, RegistryForms } from "./CaseDocuments";
 
@@ -83,7 +83,11 @@ function derive(d: StatutoryData) {
   const vs = f.violations.map((v) => ({ ...v, a: Math.max(0, num(v.area) || 0) })).filter((v) => v.a > 0);
   const legal = num(f.legalTotal) || 0;
   const added = vs.reduce((s, v) => s + v.a, 0);
-  const structure = f.std.structure ? STRUCTURES[f.std.structure].label : d.reg?.structure ?? "";
+  // 서류에는 건축(건축물대장) 구조 이름. 대장 구조가 고른 과세 분류와 맞으면 대장 표기를 그대로
+  const regStr = d.reg?.structure ?? "";
+  const structure = f.std.structure
+    ? (regStr && taxStructureOptions(regStr).includes(f.std.structure) ? regStr : STRUCTURES[f.std.structure].building)
+    : regStr;
   const purpose = d.reg?.mainPurpose || (f.buildingType ? TYPE_PURPOSE[f.buildingType] : "");
   const floors = d.reg?.floors ?? "";
   const above = floors.match(/지상\s*(\d+)/)?.[1] ?? "";

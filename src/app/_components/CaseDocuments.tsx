@@ -8,7 +8,7 @@ import { compactSiteAddress } from "@/domain/address";
 import { useState } from "react";
 import type { EligibilityResult } from "@/domain/eligibility";
 import { STD_FACTOR_BASIS, type CaseEstimate, type Line } from "@/domain/fees";
-import { STRUCTURES } from "@/domain/stdValueTables";
+import { STRUCTURES, taxStructureOptions } from "@/domain/stdValueTables";
 import { KIND_LABEL, TYPE_LABEL, VERDICT_TEXT, ZONE_LABEL } from "./labels";
 import { SURVEY_STEPS, type FormState } from "./selfCheckForm";
 import { itemHasOwn, liveBreakdown } from "./StdValueEditor";
@@ -171,7 +171,10 @@ export function ReportDraft({ form, meta, owner, reg, filedAt, seal }: {
   const { vs, legal, added, total } = derive(form);
   const ymd = (s: string | null | undefined) => (s && /^\d{8}$/.test(s) ? `${s.slice(0, 4)}.${s.slice(4, 6)}.${s.slice(6)}` : s ?? "");
   const blank = <span className="sheet-blank">현장 확인 후 기재</span>;
-  const structure = form.std.structure ? STRUCTURES[form.std.structure].label : reg?.structure;
+  // 신고서 작성 자료: 건축(건축물대장) 구조 이름으로
+  const structure = form.std.structure
+    ? (reg?.structure && taxStructureOptions(reg.structure).includes(form.std.structure) ? reg.structure : STRUCTURES[form.std.structure].building)
+    : reg?.structure;
   return (
     <section className="card survey-sheet">
       <Head title="특정건축물 신고서 작성 자료" sub="(신고서 서식에 옮길 값)" meta={meta} />
@@ -209,7 +212,7 @@ export function ReportDraft({ form, meta, owner, reg, filedAt, seal }: {
               <td>{v.label.trim() || `위반 ${i + 1}`}{v.unit ? ` (${v.unit})` : ""}</td>
               <td>{KIND_LABEL[v.kind].replace(/ \(.*\)$/, "")}</td>
               <td className="num">{area(v.a)}</td>
-              <td>{v.structure ? STRUCTURES[v.structure].label : structure || "-"}</td>
+              <td>{v.structure ? STRUCTURES[v.structure].building : structure || "-"}</td>
               <td>{v.builtYear ? `${v.builtYear}년` : "2023.12.31 이전"}</td>
             </tr>
           ))}

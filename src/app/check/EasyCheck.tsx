@@ -93,15 +93,27 @@ const AREAS: { v: EasyArea; t: string; d?: string }[] = [
   { v: "unknown", t: "잘 모르겠어요", d: "금액은 상담 때 알려 드립니다" },
 ];
 
-/** 늘린 부분의 구조 — 괄호 안 숫자는 시가표준액 구조지수 (훈령 제417호 별표 4) */
+/**
+ * 늘린 부분의 구조. 계산은 과세 분류(훈령 제417호 별표 4 구조지수)로 하고,
+ * 신고서에는 건축물대장 구조 이름으로 바뀌어 들어갑니다 (예: 조립식 판넬 → 경량철골구조).
+ */
+const PS = (v: Exclude<EasyPartStruct, "same" | "unknown">, t: string, d: string) =>
+  ({ v, t, d: `${d}${d ? " · " : ""}구조지수 ${STRUCTURES[v].index}` });
 const PART_STRUCTS: { v: EasyPartStruct; t: string; d: string }[] = [
   { v: "same", t: "건물과 같은 재료로 이어 지음", d: "콘크리트·벽돌 건물에 같은 방식으로 늘림" },
-  { v: "panel", t: "샌드위치 판넬·조립식", d: `옥탑·창고에 많음 · 구조지수 ${STRUCTURES.panel.index}` },
-  { v: "light_steel", t: "경량철골", d: `얇은 철골에 판넬·칼라강판 · 구조지수 ${STRUCTURES.light_steel.index}` },
-  { v: "steel", t: "철골", d: `H빔 같은 철골 기둥·보 · 구조지수 ${STRUCTURES.steel.index}` },
-  { v: "brick", t: "벽돌", d: `붉은 벽돌(연와조) · 구조지수 ${STRUCTURES.brick.index}` },
-  { v: "block", t: "시멘트 블록", d: `구멍 뚫린 회색 블록 · 구조지수 ${STRUCTURES.block.index}` },
-  { v: "wood", t: "나무(목조)", d: `구조지수 ${STRUCTURES.wood.index}` },
+  PS("rc", "철근콘크리트", "콘크리트를 부어 만든 기둥·슬래브"),
+  PS("src", "철골철근콘크리트", "철골 기둥을 콘크리트로 감싼 구조"),
+  PS("steel", "철골 (일반철골)", "H빔 같은 굵은 철골 기둥·보"),
+  PS("light_steel", "경량철골", "얇은 철골에 칼라강판 등"),
+  PS("panel", "샌드위치 판넬·조립식", "옥탑·창고에 많음"),
+  PS("container", "컨테이너", "컨테이너를 놓거나 이어 붙임"),
+  PS("steel_house", "스틸하우스", "얇은 강판 골조로 지은 집"),
+  PS("pipe", "파이프 (철파이프)", "쇠파이프 골조에 지붕·벽"),
+  PS("brick", "붉은 벽돌 (연와조)", ""),
+  PS("cement_brick", "시멘트 벽돌", "회색 벽돌, 오래된 주택에 많음"),
+  PS("block", "시멘트 블록", "구멍 뚫린 회색 블록"),
+  PS("wood", "나무 (목조)", ""),
+  PS("log", "통나무", "통나무를 쌓아 지음"),
   { v: "unknown", t: "잘 모르겠어요", d: "건물과 같은 구조로 계산합니다 (조금 높게 나올 수 있음)" },
 ];
 

@@ -829,3 +829,4 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 @media (max-width: 380px) {
   nav.top .links { gap: 6px 10px; font-size: 14.5px; }
 }
+.sv-cands { display: block; } .sv-cands .btn.link.on { font-weight: 700; text-decoration: none; color: var(--ink); }

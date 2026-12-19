@@ -5,7 +5,7 @@
  * 오른쪽 칸에 지수를 직접 넣으면 그 값이 우선합니다. 비우면 다시 표 값.
  */
 import { basePriceFor, stdBreakdown, type IndexOverrides, type StdBreakdown } from "@/domain/fees";
-import { ADJUST_KEYS, ADJUSTMENTS, adjustmentRate, STRUCTURES, USAGE_GROUP_LABEL, USAGE_KEYS, USAGES, type AdjustKey, type StructureKey, type UsageGroup, type UsageKey } from "@/domain/stdValueTables";
+import { ADJUST_KEYS, ADJUSTMENTS, adjustmentRate, STRUCTURES, taxStructureOptions, USAGE_GROUP_LABEL, USAGE_KEYS, USAGES, type AdjustKey, type StructureKey, type UsageGroup, type UsageKey } from "@/domain/stdValueTables";
 import type { StdForm, Violation } from "./selfCheckForm";
 
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
@@ -14,6 +14,26 @@ const year = (s: string) => { const x = Math.round(num(s)); return x >= 1900 && 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const STRUCT_KEYS = Object.keys(STRUCTURES) as StructureKey[];
 const GROUPS = Object.keys(USAGE_GROUP_LABEL) as UsageGroup[];
+
+/** 구조 고르기: 과세 분류(별표 4, 계산용) 이름 · 지수, 괄호에 건축물대장 구조 이름 */
+function StructOptions() {
+  return <>{STRUCT_KEYS.map((k) => (
+    <option key={k} value={k}>{STRUCTURES[k].label} · {STRUCTURES[k].index}{STRUCTURES[k].building !== STRUCTURES[k].label.replace(/조$/, "구조") ? ` (건축: ${STRUCTURES[k].building})` : ""}</option>
+  ))}</>;
+}
+
+/** 대장 구조 이름이 과세 분류 여럿에 걸리면 (예: 경량철골구조) 후보를 눌러 고르게 */
+function RegisterStructHint({ text, value, onPick }: { text: string; value: StructureKey | ""; onPick: (k: StructureKey) => void }) {
+  const opts = taxStructureOptions(text);
+  if (opts.length <= 1) return <small>건축물대장: {text}</small>;
+  return (
+    <small className="sv-cands">건축물대장 「{text}」 — 과세 분류는 현장에서 확인해 고르세요:{" "}
+      {opts.map((k) => (
+        <button key={k} type="button" className={`btn link small${value === k ? " on" : ""}`} onClick={() => onPick(k)}>{STRUCTURES[k].label} {STRUCTURES[k].index}</button>
+      ))}
+    </small>
+  );
+}
 const pct = (r: number) => `${r > 0 ? "+" : "−"}${Math.round(Math.abs(r) * 100)}%`;
 
 /** 용도 고르기: 주거용·상업용·공업용·농수산용 묶음, 훈령 별표 5 행 번호와 지수 */
@@ -131,9 +151,10 @@ export function StdEditor({ std, setStd, asOfDate, usageFallback, registerStruct
         <span className="sv-text">
           <select value={std.structure} onChange={(e) => set({ structure: e.target.value as StructureKey | "" })} aria-label="구조">
             <option value="">모름 (철근콘크리트조로 계산)</option>
-            {STRUCT_KEYS.map((k) => <option key={k} value={k}>{STRUCTURES[k].label} · {STRUCTURES[k].index}</option>)}
+            <StructOptions />
           </select>
-          {registerStructure && <small>건축물대장: {registerStructure}</small>}
+          {std.structure && <small>서류(신고서·현장조사서)에는 「{STRUCTURES[std.structure].building}」</small>}
+          {registerStructure && <RegisterStructHint text={registerStructure} value={std.structure} onPick={(k) => set({ structure: k })} />}
         </span>
         <IndexCell label="구조" table={f.structure!.table} value={std.ov.structure} onChange={setOv("structure")} />
       </div>
@@ -211,7 +232,7 @@ export function ItemStd({ v, std, usageFallback, asOfDate, onChange }: {
         <label className="f"><span>이 부분 구조</span>
           <select value={v.structure} onChange={(e) => onChange({ structure: e.target.value as StructureKey | "" })}>
             <option value="">건물과 같음 ({STRUCTURES[stdStructure(std)].label})</option>
-            {STRUCT_KEYS.map((k) => <option key={k} value={k}>{STRUCTURES[k].label} · {STRUCTURES[k].index}</option>)}
+            <StructOptions />
           </select>
         </label>
         <label className="f"><span>이 부분 용도</span>
