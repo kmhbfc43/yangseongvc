@@ -7,7 +7,7 @@ import { CONSENT_VERSION } from "@/consent";
 import { integrationEnv } from "./config";
 import { landPriceFor } from "./landPrice";
 import type {
-  ContractSchema, EligibilitySchema, EstimateSchema, StageSchema, SubmitCaseSchema, SurveySchema,
+  ContractSchema, EligibilitySchema, EstimateSchema, PlanSchema, StageSchema, SubmitCaseSchema, SurveySchema,
 } from "./schemas";
 
 /** 오늘 날짜 (Asia/Seoul) YYYY-MM-DD */
@@ -210,7 +210,8 @@ export async function saveSurvey(sb: Supabase, caseId: string, i: z.infer<typeof
     building_type: i.eligibility.buildingType,
     rules_version: RULES_VERSION,
   };
-  if (i.building) patch.building = i.building;
+  // building 안의 다른 값(예비 양성화 내역 plan 등)은 그대로 두고 덮어씀
+  if (i.building) patch.building = { ...(await currentBuilding(sb, caseId)), ...i.building };
   if (estimateInput) {
     patch.estimate_inputs = estimateInput;
     patch.estimate = estimate;
@@ -219,6 +220,23 @@ export async function saveSurvey(sb: Supabase, caseId: string, i: z.infer<typeof
   const rows = unwrap(await sb.from("cases").update(patch).eq("id", caseId).select("id"));
   if (!rows || rows.length === 0) throw new Error("forbidden"); // RLS filtered it out (not yours / locked / wrong stage)
   return { eligibility, estimate };
+}
+
+async function currentBuilding(sb: Supabase, caseId: string): Promise<Record<string, unknown>> {
+  const row = unwrap(await sb.from("cases").select("building").eq("id", caseId).maybeSingle()) as { building: Record<string, unknown> | null } | null;
+  return row?.building ?? {};
+}
+
+/**
+ * 변경 후 양성화 내역 (현장조사 전 예비 입력). 금액은 계산하지 않음 — 현장조사 저장 때 서버가 계산.
+ * 현장조사를 처음 열면 이 내역으로 위반 항목을 채우고, 실측 뒤에는 현장조사 값이 기준이 됨.
+ */
+export async function savePlan(sb: Supabase, caseId: string, i: z.infer<typeof PlanSchema>) {
+  const plan = { items: i.items, updatedAt: new Date().toISOString() };
+  const building = { ...(await currentBuilding(sb, caseId)), plan };
+  const rows = unwrap(await sb.from("cases").update({ building }).eq("id", caseId).select("id"));
+  if (!rows || rows.length === 0) throw new Error("forbidden");
+  return plan;
 }
 
 /** Stateless estimate — nothing stored. Used by the citizen pre-check and the architect calculator preview. */

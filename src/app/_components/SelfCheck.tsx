@@ -537,8 +537,11 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
                   {violations.length > 1 && <button className="btn link" onClick={() => setViolations((vs) => vs.filter((x) => x.id !== v.id))}>삭제</button>}
                 </div>
                 <div className="grid2">
-                  <label className="f"><span>내용</span>
-                    <input type="text" value={v.label} maxLength={100} placeholder="예: 옥탑 증축, 발코니 확장" onChange={(e) => updateViolation(v.id, { label: e.target.value })} />
+                  <label className="f"><span>내용{survey && " · 위치"}</span>
+                    <span style={{ display: "flex", gap: 6 }}>
+                      {survey && <input type="text" value={v.floor ?? ""} maxLength={20} placeholder="위치 (옥탑, 3층)" style={{ maxWidth: 130 }} onChange={(e) => updateViolation(v.id, { floor: e.target.value })} />}
+                      <input type="text" value={v.label} maxLength={100} placeholder="예: 옥탑 증축, 발코니 확장" onChange={(e) => updateViolation(v.id, { label: e.target.value })} />
+                    </span>
                   </label>
                   <label className="f"><span>종류</span>
                     <select value={v.kind} onChange={(e) => updateViolation(v.id, { kind: e.target.value as Kind, createsFloorArea: e.target.value !== "other" })}>
@@ -562,6 +565,11 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
                 <label className="check"><input type="checkbox" checked={v.residential} onChange={(e) => updateViolation(v.id, { residential: e.target.checked })} />주거용으로 사용하는 부분</label>
                 <label className="check"><input type="checkbox" checked={v.createsFloorArea} onChange={(e) => updateViolation(v.id, { createsFloorArea: e.target.checked })} />바닥면적이 새로 생김 (증축) — 취득세 대상</label>
                 <label className="check"><input type="checkbox" checked={v.previouslyPenalized} onChange={(e) => updateViolation(v.id, { previouslyPenalized: e.target.checked })} />이 위반으로 이행강제금을 낸 적이 있음</label>
+                {survey && <span style={{ display: "flex", flexWrap: "wrap", gap: "0 16px", alignItems: "center" }}>
+                  <label className="check"><input type="checkbox" checked={!!v.addsFootprint} onChange={(e) => updateViolation(v.id, { addsFootprint: e.target.checked })} />건축면적 증가 (1층·별동)</label>
+                  <label className="check"><input type="checkbox" checked={!!v.addsStorey} onChange={(e) => updateViolation(v.id, { addsStorey: e.target.checked })} />층수 증가</label>
+                  <small className="muted">변경 후 개요(건폐율·층수)에 씀</small>
+                </span>}
               </div>
             ))}
             <button className="btn ghost small" onClick={() => setViolations((vs) => [...vs, newViolation()])}>+ 위반 항목 추가</button>

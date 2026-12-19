@@ -69,3 +69,34 @@ describe("현장조사 저장: 공시지가가 비면 필지 공시지가로 위
     expect(JSON.stringify(updates[0]!.estimate)).toContain("공시지가 없음");
   });
 });
+
+import { savePlan } from "@/server/cases";
+
+describe("변경 후 양성화 내역 저장", () => {
+  const sbWith = (building: Record<string, unknown>) => {
+    const updates: Record<string, unknown>[] = [];
+    const sb = { from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { building, filed_at: "2026-12-18", pnu: null }, error: null }) }) }),
+      update: (patch: Record<string, unknown>) => { updates.push(patch); return { eq: () => ({ select: async () => ({ data: [{ id: "c1" }], error: null }) }) }; },
+    }) };
+    return { sb: sb as never, updates };
+  };
+  const item = { floor: "옥탑", label: "옥탑방", kind: "unpermitted" as const, area: 20, structure: "" as const, usage: "" as const, createsFloorArea: true, addsFootprint: false, addsStorey: false };
+  it("다른 현장조사 값은 두고 plan만 바꿈", async () => {
+    const { sb, updates } = sbWith({ form: { v: 1 }, prefillConfirmed: true });
+    const plan = await savePlan(sb, "c1", { items: [item] });
+    expect(updates[0]!.building).toEqual({ form: { v: 1 }, prefillConfirmed: true, plan });
+  });
+  it("현장조사 저장이 예비 내역을 지우지 않음", async () => {
+    const { sb, updates } = sbWith({ plan: { items: [item], updatedAt: "2026-12-19T00:00:00Z" } });
+    await saveSurvey(sb, "c1", { eligibility: elig, building: { form: { v: 1 } } } as never);
+    expect(updates[0]!.building).toEqual({ plan: { items: [item], updatedAt: "2026-12-19T00:00:00Z" }, form: { v: 1 } });
+  });
+  it("막힌 사건(RLS로 0줄)은 거부", async () => {
+    const sb = { from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+      update: () => ({ eq: () => ({ select: async () => ({ data: [], error: null }) }) }),
+    }) } as never;
+    await expect(savePlan(sb, "c1", { items: [] })).rejects.toThrow("forbidden");
+  });
+});

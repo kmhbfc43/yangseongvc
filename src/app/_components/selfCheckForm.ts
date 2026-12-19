@@ -4,6 +4,7 @@
  * the server always recomputes from the eligibility/estimate inputs.
  */
 import type { BuildingType, ExclusionZone } from "@/domain/eligibility";
+import type { PlanItem } from "@/domain/legalizationPlan";
 import { ADJUST_KEYS, STRUCTURES, USAGES, type AdjustKey, type StructureKey, type UsageKey } from "@/domain/stdValueTables";
 
 export type YNU = "yes" | "no" | "unknown";
@@ -16,6 +17,8 @@ export interface Violation {
   structure: StructureKey | ""; builtYear: string; ov: { structure: string; residual: string };
   /** 이 부분 용도가 건물과 다를 때 (예: 마당의 무허가 창고). 비우면 건물과 같음 */
   usage: UsageKey | "";
+  /** 변경 후 개요용: 위치(층), 건축면적 증가, 층수 증가 */
+  floor?: string; addsFootprint?: boolean; addsStorey?: boolean;
 }
 /** 지수표 계산 입력: 건물 전체 (텍스트 항목) + 직접 고친 지수 */
 export interface StdForm {
@@ -62,6 +65,23 @@ export const newViolation = (residential = true): Violation => ({
   id: `v${++seq}`, label: "", kind: "unpermitted", area: "", residential, createsFloorArea: true, previouslyPenalized: false, unit: "",
   structure: "", builtYear: "", ov: { structure: "", residual: "" }, usage: "",
 });
+
+/** 예비 양성화 내역 → 현장조사 위반 항목 (현장조사를 처음 열 때 채움) */
+export function planToViolations(items: PlanItem[]): Violation[] {
+  return items.filter((x) => x.area > 0 || x.label).map((x) => ({
+    ...newViolation(), label: (x.label || x.floor).slice(0, 100), kind: x.kind, area: x.area > 0 ? String(x.area) : "",
+    createsFloorArea: x.createsFloorArea, structure: x.structure, usage: x.usage,
+    ...(x.floor ? { floor: x.floor } : {}), ...(x.addsFootprint ? { addsFootprint: true } : {}), ...(x.addsStorey ? { addsStorey: true } : {}),
+  }));
+}
+
+/** 현장조사 위반 항목 → 변경 후 개요 계산용 */
+export function violationsToPlan(vs: Violation[]): PlanItem[] {
+  return vs.map((v) => ({
+    floor: v.floor ?? "", label: v.label, kind: v.kind, area: Math.max(0, Number(v.area.replace(/,/g, "")) || 0),
+    structure: v.structure, usage: v.usage, createsFloorArea: v.createsFloorArea, addsFootprint: !!v.addsFootprint, addsStorey: !!v.addsStorey,
+  }));
+}
 const STRUCT_KEYS = Object.keys(STRUCTURES) as StructureKey[];
 const USAGE_KEYS = Object.keys(USAGES) as UsageKey[];
 const STEP_KEYS = SURVEY_STEPS.map((x) => x.key);
@@ -91,7 +111,9 @@ export function parseForm(raw: unknown): FormState | null {
           return { ...newViolation(), label: str(v.label).slice(0, 100), kind: oneOf(v.kind, KINDS, "unpermitted"), area: str(v.area),
                    residential: v.residential !== false, createsFloorArea: v.createsFloorArea !== false, previouslyPenalized: bool(v.previouslyPenalized), unit: str(v.unit),
                    structure: oneOf(v.structure, [...STRUCT_KEYS, ""] as const, ""), builtYear: str(v.builtYear), ov: { structure: str(vo.structure), residual: str(vo.residual) },
-                   usage: oneOf(v.usage, [...USAGE_KEYS, ""] as const, "") };
+                   usage: oneOf(v.usage, [...USAGE_KEYS, ""] as const, ""),
+                   ...(str(v.floor) ? { floor: str(v.floor).slice(0, 20) } : {}),
+                   ...(bool(v.addsFootprint) ? { addsFootprint: true } : {}), ...(bool(v.addsStorey) ? { addsStorey: true } : {}) };
         })
       : [newViolation()],
     zones: Array.isArray(r.zones) ? r.zones.slice(0, 20).filter((z) => ZONES.includes((z as ZoneRow).zone)).map((z) => ({ zone: (z as ZoneRow).zone, note: str((z as ZoneRow).note), exceptionApplies: bool((z as ZoneRow).exceptionApplies) })) : [],

@@ -5,7 +5,7 @@
  * 소유자 이름·주소는 불러오지 않습니다 (토지대장은 소유 구분과 공유인수만).
  */
 import "./public-data.css";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { BundleSection, Prefill, RegistryBundle, SourceStatus } from "@/domain";
 import { api, fmtDateTime } from "./api";
 
@@ -26,8 +26,10 @@ const STATUS: Record<BundleSection["status"], [string, string]> = {
 };
 const SRC_STATUS: Record<string, string> = { ok: "받음", empty: "자료 없음", error: "실패", skipped: "조회 안 함", missing: "조회 안 함" };
 
-export default function PublicDataPanel({ caseId, canLoad, onLoaded }: {
+export default function PublicDataPanel({ caseId, canLoad, onLoaded, children }: {
   caseId: string;
+  /** 불러온 자료 아래에 붙는 내용 (변경 후 양성화 내역) */
+  children?: ReactNode;
   /** 담당 사무소이고 잠기지 않았을 때만 새로 불러옴 (나머지는 지난 결과만 봄) */
   canLoad: boolean;
   onLoaded?: (r: RegistryResult) => void;
@@ -62,12 +64,12 @@ export default function PublicDataPanel({ caseId, canLoad, onLoaded }: {
     <section className="card pubdata">
       <div className="pd-head">
         <div>
-          <h2 style={{ margin: 0 }}>공공자료 일괄 불러오기</h2>
-          <p className="sub" style={{ margin: "4px 0 0" }}>현장조사 전에 건축물대장·토지대장·토지이용계획·지적도·공시가격을 한 번에 불러옵니다. 불러온 값은 현장조사 입력칸에 채워지고, 현장에서 확인해 고칩니다.</p>
+          <h2 style={{ margin: 0 }}>공공자료 불러오기 · 양성화 내역</h2>
+          <p className="sub" style={{ margin: "4px 0 0" }}>현장조사 전에 건축물대장·토지대장·토지이용계획·지적도·공시가격을 한 번에 불러오고, 그 아래에 변경 후 양성화 내역을 적습니다. 현장조사에서 실측한 뒤 구조·면적을 고칠 수 있습니다.</p>
         </div>
         {canLoad && (
           <button className="btn" disabled={busy} onClick={load}>
-            {busy ? "불러오는 중…" : b ? "다시 불러오기" : "일괄 불러오기"}
+            {busy ? "불러오는 중…" : b ? "다시 불러오기" : "공공자료 일괄 불러오기"}
           </button>
         )}
       </div>
@@ -90,6 +92,7 @@ export default function PublicDataPanel({ caseId, canLoad, onLoaded }: {
           {b.sections.filter((s) => s.key === open).map((s) => <Section key={s.key} s={s} />)}
         </>
       )}
+      {children}
     </section>
   );
 }

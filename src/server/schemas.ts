@@ -153,6 +153,21 @@ export const SurveySchema = z.object({
   building: z.record(z.string(), z.unknown()).refine((b) => JSON.stringify(b).length <= 100_000, "building too large").optional(),
 });
 
+/** 변경 후 양성화 내역 (현장조사 전 예비 입력) */
+export const PlanSchema = z.object({
+  items: z.array(z.object({
+    floor: z.string().trim().max(20),
+    label: z.string().trim().max(100),
+    kind: z.enum(["unpermitted", "bcr_excess", "far_excess", "unreported", "other"]),
+    area,
+    structure: z.union([structureKey, z.literal("")]),
+    usage: z.union([z.enum(USAGE_KEYS as unknown as [UsageKey, ...UsageKey[]]), z.literal("")]),
+    createsFloorArea: z.boolean(),
+    addsFootprint: z.boolean(),
+    addsStorey: z.boolean(),
+  })).max(50),
+});
+
 export const StageSchema = z.object({
   to: z.enum(["contracted", "surveying", "filed", "under_review", "fine_issued", "approved", "rejected", "withdrawn"]),
   note: z.string().max(1000).optional(),

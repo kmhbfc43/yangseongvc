@@ -75,3 +75,23 @@ describe("payload limits", () => {
     expect(estimateCase).toBeTypeOf("function");
   });
 });
+
+import { planToViolations, violationsToPlan } from "@/app/_components/selfCheckForm";
+
+describe("예비 양성화 내역 ↔ 현장조사 위반 항목", () => {
+  const plan = [
+    { floor: "옥탑", label: "옥탑방", kind: "unpermitted" as const, area: 24.5, structure: "panel" as const, usage: "" as const, createsFloorArea: true, addsFootprint: false, addsStorey: true },
+    { floor: "", label: "", kind: "other" as const, area: 0, structure: "" as const, usage: "" as const, createsFloorArea: false, addsFootprint: false, addsStorey: false },
+  ];
+  it("현장조사를 처음 열 때 위반 항목으로 (빈 줄은 뺌), 실측 뒤 같은 모양으로 되돌림", () => {
+    const vs = planToViolations(plan);
+    expect(vs).toHaveLength(1);
+    expect(vs[0]).toMatchObject({ label: "옥탑방", area: "24.5", structure: "panel", floor: "옥탑", addsStorey: true });
+    expect(vs[0]!.addsFootprint).toBeUndefined();
+    expect(violationsToPlan([{ ...vs[0]!, area: "26.1", structure: "light_steel" }])[0]).toEqual({ ...plan[0], area: 26.1, structure: "light_steel" });
+  });
+  it("위치·건축면적·층수 표시는 저장했다 다시 열어도 남음", () => {
+    const f = parseForm({ v: 1, violations: planToViolations(plan) })!;
+    expect(f.violations[0]).toMatchObject({ floor: "옥탑", addsStorey: true });
+  });
+});
