@@ -54,6 +54,7 @@ LEGAL_REVIEW.md      checklist for the licensed architect
 | POST | /api/lookup | signed-in | registry preview for a parcel (nothing stored) |
 | POST | /api/cases/:id/registry | parties | 공공자료 일괄 불러오기: 건축물대장·토지(임야)대장·토지이용계획·지적 경계·공시지가·주택가격, store immutable snapshot, return prefill + five-section bundle |
 | GET | /api/cases/:id/registry | parties | latest snapshot as prefill + bundle (no new calls), or null |
+| PUT | /api/cases/:id/plan | office | 변경 후 양성화 내역 (현장조사 전 예비 입력) → `building.plan`; seeds the survey's violations, no money computed |
 | GET | /api/my-cases | anyone | citizen: cases from this browser's cookie + signed-in account |
 | POST | /api/cases/:id/withdraw | applicant | withdraw before contract (cookie token or account) |
 | POST | /api/me/link-cases | signed-in | move cookie cases into the account (setting `link_anonymous_cases_on_login`) |

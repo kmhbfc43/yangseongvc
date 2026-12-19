@@ -7,6 +7,7 @@
 import type { Prefill, RegistryProfile, SourceKey, SourceStatus } from "./registry";
 import { SOURCE_LABEL } from "./registry";
 import { josa } from "@/josa";
+import type { BuildingBefore } from "./legalizationPlan";
 
 export type BundleKey = "building" | "land" | "landUse" | "spatial" | "tax";
 
@@ -36,6 +37,8 @@ export interface BundleSection {
 export interface RegistryBundle {
   fetchedAt: string;
   pnu: string;
+  /** 변경 전 개요 (양성화 내역의 기준). 대장이 없으면 null */
+  before?: BuildingBefore | null;
   sections: BundleSection[];
 }
 
@@ -207,9 +210,22 @@ export function registryBundle(p: RegistryProfile, prefill: Prefill): RegistryBu
 
   const pnu = p.parcel.pnu;
   const addr = p.parcel.roadAddr || p.parcel.jibunAddr;
+  const before: BuildingBefore | null = main ? {
+    totalFloorArea: f.legalFloorArea ?? main.totalFloorArea,
+    farFloorArea: null,
+    buildingArea: main.buildingArea,
+    siteArea: main.siteArea ?? landArea,
+    floorsAbove: main.floorsAbove,
+    floorsBelow: main.floorsBelow,
+    structure: f.structure ?? main.structure,
+    mainPurpose: f.mainPurpose ?? main.mainPurpose,
+    bcr: main.bcr,
+    far: main.far,
+  } : null;
   return {
     fetchedAt: p.fetchedAt,
     pnu,
+    before,
     sections: [
       make("building", b, bh, [{ label: "세움터", href: "https://www.eais.go.kr/" }]),
       make("land", l, lh),

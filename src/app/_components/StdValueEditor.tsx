@@ -16,7 +16,7 @@ const STRUCT_KEYS = Object.keys(STRUCTURES) as StructureKey[];
 const GROUPS = Object.keys(USAGE_GROUP_LABEL) as UsageGroup[];
 
 /** 구조 고르기: 과세 분류(별표 4, 계산용) 이름 · 지수, 괄호에 건축물대장 구조 이름 */
-function StructOptions() {
+export function StructOptions() {
   return <>{STRUCT_KEYS.map((k) => (
     <option key={k} value={k}>{STRUCTURES[k].label} · {STRUCTURES[k].index}{STRUCTURES[k].building !== STRUCTURES[k].label.replace(/조$/, "구조") ? ` (건축: ${STRUCTURES[k].building})` : ""}</option>
   ))}</>;
@@ -37,7 +37,7 @@ function RegisterStructHint({ text, value, onPick }: { text: string; value: Stru
 const pct = (r: number) => `${r > 0 ? "+" : "−"}${Math.round(Math.abs(r) * 100)}%`;
 
 /** 용도 고르기: 주거용·상업용·공업용·농수산용 묶음, 훈령 별표 5 행 번호와 지수 */
-function UsageOptions() {
+export function UsageOptions() {
   return <>{GROUPS.map((g) => (
     <optgroup key={g} label={USAGE_GROUP_LABEL[g]}>
       {USAGE_KEYS.filter((k) => USAGES[k].group === g).map((k) => <option key={k} value={k}>{USAGES[k].label} · {USAGES[k].index}</option>)}

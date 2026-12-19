@@ -76,5 +76,7 @@ describe("일괄 불러오기 — 조회 범위", () => {
     const geo = b.sections.find((s) => s.key === "spatial")!;
     expect(geo.hints).toEqual([]); // 경계 면적 ≈ 대장 면적
     expect(geo.links.map((l) => l.label)).toEqual(["카카오맵", "로드뷰"]);
+    // 변경 후 양성화 내역의 기준 (변경 전)
+    expect(b.before).toMatchObject({ siteArea: expect.any(Number), structure: expect.any(String) });
   });
 });

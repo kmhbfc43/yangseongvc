@@ -213,6 +213,12 @@ const routes: [string, RegExp, Handler][] = [
     c.registry = out; log(c, "registry_pulled");
     return out;
   }],
+  ["PUT", /^\/api\/cases\/([^/]+)\/plan$/, (s, m, b) => {
+    const c = caseById(s, m[1]!);
+    const plan = { items: Array.isArray(b?.items) ? b.items.slice(0, 50) : [], updatedAt: nowIso() };
+    c.building = { ...(c.building ?? {}), plan };
+    return plan;
+  }],
   ["PUT", /^\/api\/cases\/([^/]+)\/survey$/, (s, m, b) => {
     const c = caseById(s, m[1]!);
     const eligibility = checkEligibility(b.eligibility);
@@ -223,7 +229,7 @@ const routes: [string, RegExp, Handler][] = [
       est = { ...est, stdValue: { ...sv, landPricePerSqm: DEMO_LAND_PRICE.pricePerSqm, landPriceYear: DEMO_LAND_PRICE.year } };
     const estimate = est ? estimateCase(est) : null;
     c.eligibility = { input: b.eligibility, result: eligibility }; c.building_type = b.eligibility.buildingType;
-    if (b.building) c.building = b.building;
+    if (b.building) c.building = { ...(c.building ?? {}), ...b.building };
     if (est) { c.estimate_inputs = est; c.estimate = estimate; c.est_violation_area = est.items.reduce((a: number, x: any) => a + x.areaSqm, 0); }
     log(c, "survey_saved"); return { eligibility, estimate };
   }],

@@ -21,6 +21,9 @@ import CaseFiles, { type CaseFile } from "./CaseFiles";
 import NotifyOwner from "./NotifyOwner";
 import ParcelMap from "../../../_components/ParcelMap";
 import PublicDataPanel, { type RegistryResult } from "../../../_components/PublicDataPanel";
+import LegalizationPlan from "../../../_components/LegalizationPlan";
+import { planToViolations } from "../../../_components/selfCheckForm";
+import type { Plan } from "@/domain";
 import { ARCHITECT_NEXT, JourneyStrip, NextSteps } from "../../../_components/Journey";
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -58,11 +61,21 @@ function initialForm(c: Detail["case"]): { form: FormState | null; from: string 
   if (fromBuilding) return { form: fromBuilding, from: "저장된 현장조사" };
   if (c.eligibility?.input) return { form: formFromInputs(c.eligibility.input, c.estimate_inputs), from: "저장된 현장조사" };
   const sc = c.intake?.selfCheck?.input;
-  const fromCitizen = parseForm(sc?.form);
+  const fromCitizen = parseForm(sc?.form) ?? (sc?.eligibility || sc?.estimate ? formFromInputs(sc.eligibility, sc.estimate) : null);
+  // 현장조사 전에 적은 예비 양성화 내역이 있으면 위반 항목은 그것으로 (소유자 자가진단보다 우선)
+  const plan = casePlan(c);
+  if (plan?.items.length) {
+    const base = fromCitizen ?? parseForm({ v: 1 })!;
+    return { form: { ...base, violations: planToViolations(plan.items) }, from: fromCitizen ? "예비 양성화 내역·소유자 자가진단" : "예비 양성화 내역" };
+  }
   if (fromCitizen) return { form: fromCitizen, from: "소유자 자가진단" };
-  if (sc?.eligibility || sc?.estimate) return { form: formFromInputs(sc.eligibility, sc.estimate), from: "소유자 자가진단" };
   return { form: null, from: "" };
 }
+
+const casePlan = (c: Detail["case"]) => {
+  const p = (c.building as { plan?: Plan } | null | undefined)?.plan;
+  return p && Array.isArray(p.items) ? p : null;
+};
 
 function ContractBox({ d, canEdit, onDone }: { d: Detail; canEdit: boolean; onDone: () => void }) {
   const k = d.contract;
@@ -263,7 +276,13 @@ export default function CaseWorkspace({ id }: { id: string }) {
 
       {(c.stage === "claimed" || d.contract) && <div id="contract"><ContractBox d={d} canEdit={isMine && c.stage === "claimed" && !c.locked} onDone={load} /></div>}
 
-      {role && <PublicDataPanel caseId={c.id} canLoad={surveyOpen} onLoaded={setRegistry} />}
+      {role && (
+        <PublicDataPanel caseId={c.id} canLoad={surveyOpen} onLoaded={setRegistry}>
+          <LegalizationPlan key={`${c.id}:${casePlan(c)?.updatedAt ?? ""}:${est ? "m" : ""}`} caseId={c.id} before={registry?.bundle?.before ?? null} plan={casePlan(c)}
+            survey={parseForm(c.building?.form) ?? (c.eligibility?.input ? formFromInputs(c.eligibility.input, c.estimate_inputs) : null)} canEdit={surveyOpen} onSaved={load}
+            onOpenSurvey={() => { setSurveyKey((k) => k + 1); setShowSurvey(true); setTimeout(() => document.getElementById("survey")?.scrollIntoView({ behavior: "smooth" }), 50); }} />
+        </PublicDataPanel>
+      )}
 
       <section className="card">
         <h2>현장조사·부담금</h2>
