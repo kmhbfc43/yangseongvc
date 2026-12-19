@@ -113,7 +113,7 @@ export function registryBundle(p: RegistryProfile, prefill: Prefill): RegistryBu
     push(l, "면적", sqm(reg.area), RG);
     push(l, "대장 구분", reg.registerKind, RG);
     push(l, "소유 구분", reg.ownerKind, RG, { note: "소유자 이름·주소는 불러오지 않음" });
-    push(l, "공유인수", reg.coOwners != null ? `${reg.coOwners}명` : null, RG, reg.coOwners != null && reg.coOwners > 1 ? { warn: true } : {});
+    push(l, "공유인수", reg.coOwners == null ? null : reg.coOwners === 0 ? "없음" : `${reg.coOwners}명`, RG, reg.coOwners != null && reg.coOwners > 1 ? { warn: true } : {});
     push(l, "자료 기준일", date(reg.updatedAt), RG);
   }
   if (lc) {
@@ -146,7 +146,7 @@ export function registryBundle(p: RegistryProfile, prefill: Prefill): RegistryBu
   push(u, "접합", others("adjacent").join(", ") || null, LU, { note: "필지 경계에 닿음 — 보통 해당 없음" });
   const unk = [...new Set(p.landUse.filter((z) => z.relation == null && !isUseArea(z.name)).map((z) => z.name))];
   push(u, "지역·지구 등", unk.join("\n") || null, LU);
-  const hz = [...new Set(p.hubZones.map((z) => [z.name, z.etc].filter(Boolean).join(" ")).filter(Boolean))];
+  const hz = [...new Set(p.hubZones.map((z) => [...new Set([z.name, z.etc].filter(Boolean))].join(" ")).filter(Boolean))];
   push(u, "대장에 적힌 지역·지구", hz.join(", ") || null, "건축물대장 지역지구구역");
   const exclusion = prefill.fields.find((x) => x.key === "zones");
   if (exclusion) push(u, "적용 제외 구역 후보", (exclusion.value as string[]).join("\n"), exclusion.source, { warn: true, note: exclusion.note });
@@ -178,7 +178,13 @@ export function registryBundle(p: RegistryProfile, prefill: Prefill): RegistryBu
   const ap = (p.apartPrices ?? []).filter((r) => r.price != null);
   if (ap.length) {
     const y = Math.max(...ap.map((r) => r.year ?? 0));
-    const cur = ap.filter((r) => (r.year ?? 0) === y);
+    // 같은 해에 같은 세대가 여러 번 오는 경우가 있어 동·호마다 하나만 (실호출: 12세대에 36건)
+    const seen = new Map<string, (typeof ap)[number]>();
+    for (const r of ap.filter((r) => (r.year ?? 0) === y)) {
+      const k = `${r.dong ?? ""}|${r.ho ?? ""}|${r.exclusiveArea ?? ""}`;
+      if (!seen.has(k)) seen.set(k, r);
+    }
+    const cur = [...seen.values()].sort((a, b) => `${a.dong ?? ""}`.localeCompare(`${b.dong ?? ""}`) || `${a.ho ?? ""}`.localeCompare(`${b.ho ?? ""}`, "ko", { numeric: true }));
     const prices = cur.map((r) => r.price!);
     const lines = cur.slice(0, 20).map((r) => `${[r.dong, r.ho].filter(Boolean).join(" ") || "-"} ${r.exclusiveArea != null ? sqm(r.exclusiveArea) : ""} ${won(r.price)}`.replace(/\s+/g, " ").trim());
     if (cur.length > 20) lines.push(`외 ${cur.length - 20}세대`);

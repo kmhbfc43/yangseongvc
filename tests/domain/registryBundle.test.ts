@@ -51,4 +51,15 @@ describe("공공자료 일괄 불러오기 — 다섯 묶음", () => {
     expect(tax.notes.join()).toMatch(/참고용/);
     expect(tax.hints).toEqual([]);
   });
+  it("실호출에서 본 모양: 같은 세대 공동주택가격 중복 제거, 공유인수 0은 「없음」, 대장 지역지구 이름 중복 제거", () => {
+    const apt = (ho: string, price: number) => ({ year: 2026, complex: "예시", dong: null, ho, exclusiveArea: 95.05, price });
+    const p = base({
+      apartPrices: [apt("201", 2), apt("101", 1), apt("201", 2), apt("101", 1)],
+      landRegister: [{ landCategory: "대", area: 100, registerKind: "토지대장", ownerKind: "개인", coOwners: 0, updatedAt: null }],
+      hubZones: [{ kind: "지역", name: "일반주거지역", etc: "일반주거지역", representative: true }],
+    });
+    expect(sec(p, "tax").rows.find((r) => r.label === "공동주택가격")?.value).toBe("2세대 · 1원 ~ 2원\n101 95.05㎡ 1원\n201 95.05㎡ 2원");
+    expect(sec(p, "land").rows.find((r) => r.label === "공유인수")?.value).toBe("없음");
+    expect(sec(p, "landUse").rows.find((r) => r.label === "대장에 적힌 지역·지구")?.value).toBe("일반주거지역");
+  });
 });
