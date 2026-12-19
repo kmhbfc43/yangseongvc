@@ -81,6 +81,20 @@ flowchart LR
 | 개별공시지가 `getIndvdLandPriceAttr` | 공시지가 `pblntfPclnd`, 기준연도 `stdrYear` | 시가표준액 추정 모드의 위치지수 참고 | — |
 | 토지특성 `getLandCharacteristics` | 지목 `lndcgrCodeNm`, 면적 `lndpclAr`, **도로접면** `roadSideCodeNm` | 도로 요건 1차 경고 (맹지, 세로(불)) | 예: 도로 폭은 실측 |
 
+### 2-4. 공공자료 일괄 불러오기 (사건 화면, 2026-12-19)
+
+현장조사 전 단계에 「공공자료 일괄 불러오기」 버튼. 위 2-2·2-3에 더해 아래를 **사건 화면에서만** 조회합니다 (공개 미리보기 `/api/lookup`은 호출 수를 아끼려고 조회하지 않음). 결과는 `registry_snapshots`에 그대로 남고, 화면에서는 **건축물 · 토지 · 토지이용규제 · 공간정보 · 과세** 다섯 묶음으로 보여 줍니다 (`src/domain/registryBundle.ts`).
+
+| 오퍼레이션 | 가져오는 값 | 쓰임 | 확인 필요 |
+|---|---|---|---|
+| VWorld 토지임야정보 `ladfrlList` (응답 `ladfrlVOList.ladfrlVOList`) | 지목 `lndcgrCodeNm`, 면적 `lndpclAr`, 대장 구분 `regstrSeCodeNm`, 소유 구분 `posesnSeCodeNm`, 공유인수 `cnrsPsnCo` | 대지면적 대조, 지목·국공유지·공유 토지 확인 요청. **소유자 이름·주소는 받지 않음** | 예 (실호출) |
+| VWorld 개별주택가격 `getIndvdHousingPriceAttr` (일반건축물만) | 주택가격 `housePc`, 산정 대지·연면적 | 과세 참고 (계산에 쓰지 않음) | 예 (실호출) |
+| VWorld 공동주택가격 `getApartHousingPriceAttr` (집합건축물만) | 세대별 공시가격 `pblntfPc`, 동·호·전용면적 | 과세 참고 | 예 (실호출) |
+| 건축HUB 주택가격 `getBrHsprcInfo` | 주택가격 `hsprc` | 위 두 자료가 없을 때 참고 | 예 (실호출) |
+| VWorld 연속지적도 `LP_PA_CBND_BUBUN` | 경계 → 중심 좌표·경계 면적(계산) | 대장 면적과 5% 넘게 다르면 확인 요청, 카카오맵·로드뷰 링크 | — |
+
+토지이용규제의 **행위제한 내용**(지역·지구 안에서 건축 가능 여부, 조례 건폐율·용적률)은 지금은 토지이음 링크로 확인합니다. data.go.kr 「국토교통부_토지이용규제정보서비스」(15058410, `arLandUseInfoService/DTarLandUseInfo`)를 붙이려면 같은 data.go.kr 계정에서 **활용신청**이 먼저 필요합니다 (필수 인자 `areaCd`=PNU 앞 5자리, `ucodeList`=지역·지구 코드).
+
 **제외구역 판정 규칙** (`src/domain/registry.ts`, 건축사 검토 대상)
 
 | 토지이용계획 명칭 | 관계 '포함' | 관계 '저촉' (일부 걸침) | 관계 '접합' (인접) |

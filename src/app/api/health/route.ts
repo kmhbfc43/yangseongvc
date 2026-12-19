@@ -1,6 +1,7 @@
 import { integrationEnv } from "@/server/config";
 import { findAddress, lookupParcel } from "@/server/lookup";
 import { ok } from "@/server/http";
+import { registryBundle } from "@/domain";
 import type { Parcel } from "@/integrations/juso";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,8 @@ const SAMPLE: Parcel = {
 
 /**
  * GET /api/health            → which keys are set (booleans only) and the serving region
- * GET /api/health?deep=1     → also calls every source once; requires HEALTH_TOKEN
+ * GET /api/health?deep=1     → also calls every source once (일괄 불러오기 포함); requires HEALTH_TOKEN
+ *                    &bundle=1 → plus the sample parcel's 다섯 묶음 (public data only), to check field mapping
  *                              (header x-health-token, or &token= for tools that can't send headers)
  */
 export async function GET(req: Request) {
@@ -39,6 +41,6 @@ export async function GET(req: Request) {
   let juso: string;
   try { juso = (await findAddress("연남로5길 24", env)).length ? "ok" : "empty"; }
   catch (e) { juso = `error: ${(e as Error).message}`; }
-  const { profile } = await lookupParcel(SAMPLE, env);
-  return ok({ ...base, sources: { juso, ...profile.sources } });
+  const { profile, prefill } = await lookupParcel(SAMPLE, env, { extended: true });
+  return ok({ ...base, sources: { juso, ...profile.sources }, ...(params.get("bundle") === "1" ? { bundle: registryBundle(profile, prefill) } : {}) });
 }

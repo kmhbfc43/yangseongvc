@@ -1,0 +1,24 @@
+/* 공공자료 일괄 불러오기 (PublicDataPanel) */
+.pubdata .pd-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.pubdata .pd-head .btn { flex: none; }
+.pubdata .pd-chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+@media (max-width: 620px) {
+  .pubdata .pd-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pubdata .pd-chip { padding: 7px 8px; }
+  .pubdata .pd-chip strong { font-size: 14px; word-break: keep-all; }
+}
+.pubdata .pd-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; text-align: left; font: inherit; }
+.pubdata .pd-chip small { font-size: 12px; color: var(--muted); }
+.pubdata .pd-chip.ok small { color: var(--ok); }
+.pubdata .pd-chip.warn small { color: var(--warn); }
+.pubdata .pd-chip.bad small { color: var(--bad); }
+.pubdata .pd-chip.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--brand-soft); }
+.pubdata .pd-sec { margin-top: 10px; }
+.pubdata .pd-rows th { width: 150px; word-break: keep-all; }
+.pubdata .pd-rows tr.warn th, .pubdata .pd-rows tr.warn .pd-val { color: var(--warn); }
+.pubdata .pd-rows tr.warn { background: var(--warn-soft); }
+.pubdata .pd-val { white-space: pre-wrap; }
+.pubdata .pd-src { width: 160px; }
+@media (max-width: 620px) { .pubdata .pd-rows th { width: 96px; } .pubdata .pd-src { display: none; } }
+.pubdata .pd-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
+@media print { .pubdata { display: none; } }

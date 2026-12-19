@@ -28,6 +28,11 @@ const SOURCE_LABEL: Record<string, string> = {
   "hub.zones": "지역지구구역",
   "vworld.landUse": "토지이용계획",
   "vworld.landPrice": "개별공시지가",
+  "vworld.landRegister": "토지(임야)대장",
+  "vworld.housePrice": "개별주택가격",
+  "vworld.apartPrice": "공동주택가격",
+  "hub.housePrice": "주택가격",
+  "vworld.cadastral": "연속지적도",
   "vworld.landChar": "토지특성",
 };
 
@@ -91,6 +96,8 @@ export interface SurveyMode {
   seal?: string | null;
   /** 저장 뒤 사건을 다음 단계로 넘기는 버튼 (CaseWorkspace가 확인창과 함께 처리) */
   next?: { label: string; run: () => void };
+  /** 사건 화면에서 이미 불러온 공공자료 — 있으면 다시 조회하지 않고 이것으로 채움 */
+  registry?: Lookup | null;
 }
 
 export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
@@ -171,7 +178,10 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
     // 현장조사: 지수표 값(구조·공시지가·연도)이 비어 있으면 건축물대장·토지 정보를 바로 불러와 자동 적용
     const s0 = survey?.initial?.std;
     // 하나라도 비어 있으면 불러옴 (이미 채운 값은 pullRegistry가 그대로 둠) — 특히 공시지가 → 위치지수
-    if (survey && (!s0?.landPrice || !s0?.builtYear || !s0?.structure)) void pullRegistry();
+    if (survey && (!s0?.landPrice || !s0?.builtYear || !s0?.structure)) {
+      if (survey.registry) { setLookup(survey.registry); applyPrefill(survey.registry.prefill); }
+      else void pullRegistry();
+    }
   }, [survey?.caseId]);
 
   /* ── survey: pull 건축물대장·토지 for the case and prefill ── */
@@ -482,7 +492,7 @@ export default function SelfCheck({ survey }: { survey?: SurveyMode } = {}) {
             <p className="sub">{survey ? survey.address : picked ? picked.candidate.roadAddr : "주소 없이 직접 입력"} — 불러온 값은 고칠 수 있습니다.</p>
             {survey && (
               <div className="note info">
-                <button className="btn small" type="button" disabled={busy} onClick={pullRegistry}>{busy ? "불러오는 중…" : "건축물대장·토지 정보 불러오기"}</button>
+                <button className="btn small" type="button" disabled={busy} onClick={pullRegistry}>{busy ? "불러오는 중…" : "공공자료 다시 불러오기"}</button>
                 <span style={{ marginLeft: 8 }}>대장상 적법 면적·세대별 전용면적·제외구역을 채웁니다 (입력한 위반 내용은 유지).</span>
                 {lookup && <div className="small" style={{ marginTop: 6 }}>
                   {lookup.prefill.forms.mainPurpose ?? "-"} · 대장 연면적 {fmtArea(lookup.prefill.forms.legalFloorArea)} · 사용승인 {fmtDate(lookup.prefill.forms.useApprovalDate)}

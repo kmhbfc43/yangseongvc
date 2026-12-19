@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { checkEligibility, estimateCase } from "@/domain";
+import { checkEligibility, estimateCase, registryBundle, type Prefill, type RegistryProfile } from "@/domain";
 import { canTransition, type Stage } from "@/domain/workflow";
 import { DEMO_LAND_PRICE, DEMO_UID, load, newId, nowIso, O1, save, type DemoState } from "./store";
 
@@ -193,22 +193,25 @@ const routes: [string, RegExp, Handler][] = [
   ["POST", /^\/api\/cases\/([^/]+)\/release$/, (s, m) => { const c = caseById(s, m[1]!); closeFeeRequests(c); c.office_id = null; c.stage = "submitted"; c.contract = null; log(c, "case_released"); return null; }],
   ["POST", /^\/api\/cases\/([^/]+)\/withdraw$/, (s, m) => { const c = caseById(s, m[1]!); c.stage = "withdrawn"; log(c, "stage_changed", { to: "withdrawn" }); return null; }],
   // 데모: 건축물대장·토지 정보 대신 예시 값 (강화군, 철근콘크리트구조·1998년 사용승인·공시지가 182,000원/㎡)
+  ["GET", /^\/api\/cases\/([^/]+)\/registry$/, (s, m) => caseById(s, m[1]!).registry ?? null],
   ["POST", /^\/api\/cases\/([^/]+)\/registry$/, (s, m) => {
     const c = caseById(s, m[1]!);
     const t = c.building_type === "multi_unit" ? "multi_unit" : c.building_type === "detached" ? "detached" : "multi_household";
     const total = t === "detached" ? 118.6 : t === "multi_unit" ? 412.5 : 386.2;
     const purpose = t === "detached" ? "단독주택" : t === "multi_unit" ? "다세대주택" : "다가구주택";
-    return {
-      prefill: {
+    const prefill: Prefill = {
         eligibility: { buildingType: t, totalFloorArea: total, residentialFloorArea: total, ...(t === "multi_unit" ? { unitExclusiveAreas: [{ unit: "201호", area: 59.8 }, { unit: "202호", area: 59.8 }] } : {}), zones: [] },
         fields: [], reviewHints: ["데모 예시 값입니다. 실제 사건에서는 건축물대장과 토지 정보를 불러옵니다."],
         forms: { jibunAddr: c.address, roadAddr: c.address, sidoName: "인천광역시", sigunguName: "강화군", siteArea: 264.5, legalFloorArea: total,
           structure: "철근콘크리트구조", mainPurpose: purpose, floors: "지상 3층", zoneText: "계획관리지역", useApprovalDate: "19980512",
           households: null, families: null, units: null, parkingSpaces: 2, height: null, seismicDesign: null, registerDataDate: null },
         estimateHints: { landPricePerSqm: DEMO_LAND_PRICE.pricePerSqm, landPriceYear: DEMO_LAND_PRICE.year, roadSide: null },
-      },
-      sources: { "hub.title": { status: "ok" }, "vworld.landPrice": { status: "ok" } },
+        completeness: 1,
     };
+    const profile = demoProfile(c.address, purpose, total);
+    const out = { fetchedAt: profile.fetchedAt, prefill, sources: profile.sources, bundle: registryBundle(profile, prefill) };
+    c.registry = out; log(c, "registry_pulled");
+    return out;
   }],
   ["PUT", /^\/api\/cases\/([^/]+)\/survey$/, (s, m, b) => {
     const c = caseById(s, m[1]!);
@@ -252,6 +255,40 @@ const routes: [string, RegExp, Handler][] = [
   }],
 ];
 
+/** 데모 공공자료 예시 (인천 강화군, 가상의 값) */
+function demoProfile(address: string, purpose: string, total: number): RegistryProfile {
+  const at = nowIso();
+  const ok = (count = 1) => ({ status: "ok" as const, count, fetchedAt: at });
+  const multi = purpose === "다세대주택";
+  return {
+    parcel: { sigunguCd: "28710", bjdongCd: "25021", platGbCd: "0", bun: "0123", ji: "0004", pnu: "2871025021101230004",
+      jibunAddr: address, roadAddr: address, sidoName: "인천광역시", sigunguName: "강화군", bdMgtSn: null } as RegistryProfile["parcel"],
+    fetchedAt: at,
+    sources: { "hub.title": ok(), "hub.recap": { status: "empty", count: 0, fetchedAt: at }, "hub.floors": ok(3), "hub.exposArea": multi ? ok(2) : { status: "skipped", fetchedAt: at },
+      "hub.zones": ok(), "vworld.landUse": ok(3), "vworld.landPrice": ok(), "vworld.landChar": ok(), "vworld.landRegister": ok(),
+      "vworld.housePrice": multi ? { status: "skipped", fetchedAt: at } : ok(), "vworld.apartPrice": multi ? ok(2) : { status: "skipped", fetchedAt: at },
+      "hub.housePrice": { status: "empty", count: 0, fetchedAt: at }, "vworld.cadastral": ok() },
+    titles: [{ pk: null, dongName: null, isMain: true, registerKind: multi ? "collective" : "general", mainPurpose: purpose, etcPurpose: null,
+      structure: "철근콘크리트구조", etcStructure: null, siteArea: 264.5, buildingArea: 132.2, bcr: 49.98, far: total / 2.645, totalFloorArea: total,
+      floorsAbove: 3, floorsBelow: 0, households: multi ? 6 : null, families: purpose === "다가구주택" ? 5 : null, units: null,
+      useApprovalDate: "1998-05-12", permitDate: "1997-09-03", startDate: "1997-10-01", jibunAddr: address, roadAddr: address,
+      height: 9.6, seismicDesign: null, seismicCapacity: null, parkingSpaces: 2, registerDataDate: null } as RegistryProfile["titles"][number]],
+    recap: [],
+    floors: [1, 2, 3].map((f) => ({ dongName: null, underground: false, floorNo: f, floorLabel: `${f}층`, mainPurpose: purpose, etcPurpose: null, structure: "철근콘크리트구조", area: Math.round((total / 3) * 100) / 100, excludedFromTotal: false })),
+    exposAreas: multi ? [{ dongName: null, unitName: "201호", underground: false, floorNo: 2, exclusive: true, mainPurpose: "다세대주택", etcPurpose: null, area: 59.8 },
+      { dongName: null, unitName: "202호", underground: false, floorNo: 2, exclusive: true, mainPurpose: "다세대주택", etcPurpose: null, area: 59.8 }] : [],
+    hubZones: [{ kind: "용도지역", name: "계획관리지역", etc: null, representative: true }],
+    landUse: [{ name: "계획관리지역", code: "UQA310", relation: "included" }, { name: "가축사육제한구역", code: null, relation: "included" }, { name: "소로2류(폭 8M~10M)", code: null, relation: "adjacent" }],
+    landPrices: [{ year: DEMO_LAND_PRICE.year, month: 1, pricePerSqm: DEMO_LAND_PRICE.pricePerSqm }],
+    landChar: [{ landCategory: "대", area: 264.5, roadSide: "세로한면(가)", useSituation: multi ? "다세대" : "단독", terrainHeight: "평지", terrainShape: "세로장방", year: DEMO_LAND_PRICE.year }],
+    landRegister: [{ landCategory: "대", area: 264.5, registerKind: "토지대장", ownerKind: "개인", coOwners: 1, updatedAt: "2026-11-30" }],
+    housePrices: multi ? [] : [{ year: 2026, month: 1, price: 214_000_000, landArea: 264.5, buildingArea: total }],
+    apartPrices: multi ? [{ year: 2026, complex: "예시빌라", dong: null, ho: "201", exclusiveArea: 59.8, price: 98_500_000 }, { year: 2026, complex: "예시빌라", dong: null, ho: "202", exclusiveArea: 59.8, price: 98_500_000 }] : [],
+    hubHousePrices: [],
+    parcelGeo: { center: [37.7468, 126.4878], area: 268.1, jibun: "123-4대" },
+  };
+}
+
 /** 데모 상태로 요청을 처리. 처리할 수 없는 경로는 실제 서버로 보내지 않고 오류로 끝냄 (실수로 실제 DB에 쓰지 않도록) */
 export async function demoApi(url: string, method: string, body: unknown): Promise<unknown> {
   const path = url.split("#")[0]!;
@@ -266,8 +303,8 @@ export async function demoApi(url: string, method: string, body: unknown): Promi
     const res = await fetch("/api/lookup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ parcel }) });
     const j = await res.json();
     if (!j.ok) fail(j.message ?? "대장을 불러오지 못했습니다.");
-    c.parcel = parcel; c.pnu = parcel.pnu; log(c, "registry_pulled"); save(s);
-    return j.data;
+    c.parcel = parcel; c.pnu = parcel.pnu; c.registry = { ...j.data, fetchedAt: nowIso() }; log(c, "registry_pulled"); save(s);
+    return c.registry;
   }
   for (const [m, re, h] of routes) {
     if (m !== method) continue;

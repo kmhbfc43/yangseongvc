@@ -20,6 +20,7 @@ import { StagePill } from "../../../_components/StageBar";
 import CaseFiles, { type CaseFile } from "./CaseFiles";
 import NotifyOwner from "./NotifyOwner";
 import ParcelMap from "../../../_components/ParcelMap";
+import PublicDataPanel, { type RegistryResult } from "../../../_components/PublicDataPanel";
 import { ARCHITECT_NEXT, JourneyStrip, NextSteps } from "../../../_components/Journey";
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -135,6 +136,7 @@ export default function CaseWorkspace({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showSurvey, setShowSurvey] = useState(false);
+  const [registry, setRegistry] = useState<RegistryResult | null>(null);
   const [justChanged, setJustChanged] = useState(false);
   const seal = useOfficeSeal(d?.case.office_id ?? null);
   const [surveyKey, setSurveyKey] = useState(0);
@@ -261,6 +263,8 @@ export default function CaseWorkspace({ id }: { id: string }) {
 
       {(c.stage === "claimed" || d.contract) && <div id="contract"><ContractBox d={d} canEdit={isMine && c.stage === "claimed" && !c.locked} onDone={load} /></div>}
 
+      {role && <PublicDataPanel caseId={c.id} canLoad={surveyOpen} onLoaded={setRegistry} />}
+
       <section className="card">
         <h2>현장조사·부담금</h2>
         {surveyOpen ? (
@@ -269,7 +273,7 @@ export default function CaseWorkspace({ id }: { id: string }) {
               <button className="btn link" onClick={() => setShowSurvey(false)}>닫기</button></p>
           ) : (
             <>
-              <p className="sub">{est ? "저장된 현장조사가 있습니다." : init.from ? `${init.from} 내용을 바탕으로 시작합니다.` : "건축물대장을 불러오거나 직접 입력하세요."}</p>
+              <p className="sub">{est ? "저장된 현장조사가 있습니다." : init.from ? `${init.from} 내용을 바탕으로 시작합니다.` : registry ? "위에서 불러온 공공자료로 입력칸을 채워 시작합니다." : "위에서 공공자료를 먼저 불러오거나 직접 입력하세요."}</p>
               <button className="btn" onClick={() => { setSurveyKey((k) => k + 1); setShowSurvey(true); }}>{est ? "현장조사 고치기" : "현장조사 입력"}</button>
             </>
           )
@@ -280,7 +284,7 @@ export default function CaseWorkspace({ id }: { id: string }) {
       <div id="survey" />
       {surveyOpen && showSurvey && (
         <SelfCheck key={surveyKey} survey={{
-          caseId: c.id, address: c.address, initial: init.form, onSaved: load, caseNo: c.case_no, seal,
+          caseId: c.id, address: c.address, initial: init.form, onSaved: load, caseNo: c.case_no, seal, registry,
           officeName: me.offices.find((o) => o.id === c.office_id)?.name,
           next: nextMain ? { label: `${STAGE_LABEL[nextMain]} 단계로 넘기기`, run: () => changeStage(nextMain) } : undefined,
         }} />

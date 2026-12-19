@@ -18,6 +18,7 @@ export const HUB_OPERATIONS = {
   floors: "getBrFlrOulnInfo", // 층별개요
   exposArea: "getBrExposPubuseAreaInfo", // 전유공용면적
   zones: "getBrJijiguInfo", // 지역지구구역
+  housePrice: "getBrHsprcInfo", // 주택가격
 } as const;
 export type HubOperation = keyof typeof HUB_OPERATIONS;
 
@@ -214,6 +215,14 @@ export const normalize = {
   },
 };
 
+/** 건축HUB 주택가격 (개별·공동주택 공시가격이 대장에 연계된 값) */
+export interface HubHousePriceRecord {
+  dongName: string | null;
+  unitName: string | null;
+  price: number | null; // 원
+  baseDate: string | null; // 기준일 (YYYY-MM-DD)
+}
+
 export interface HubResult {
   titles: TitleRecord[];
   recap: TitleRecord[];
@@ -228,6 +237,7 @@ interface HubRecordMap {
   floors: FloorRecord;
   exposArea: ExposAreaRecord;
   zones: ZoneRecord;
+  housePrice: HubHousePriceRecord;
 }
 
 const NORMALIZERS: { [K in HubOperation]: (r: Row) => HubRecordMap[K] } = {
@@ -236,6 +246,12 @@ const NORMALIZERS: { [K in HubOperation]: (r: Row) => HubRecordMap[K] } = {
   floors: normalize.floor,
   exposArea: normalize.expos,
   zones: normalize.zone,
+  housePrice: (r) => ({
+    dongName: str(pick(r, "dongNm")),
+    unitName: str(pick(r, "hoNm")),
+    price: num(pick(r, "hsprc", "hsPrc", "housePc")),
+    baseDate: ymd(pick(r, "stdDay", "stdrDay", "baseDay", "crtnDay")),
+  }),
 };
 
 /** Fetch one operation, normalized. Throws SourceError. */
