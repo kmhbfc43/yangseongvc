@@ -23,6 +23,7 @@ export default async function Nav() {
           <div className="links">
             <Link href="/check">1분 자가진단</Link>
             <Link href="/diagnosis">정밀진단</Link>
+            <Link href="/qna">질의응답</Link>
             <Link href="/my">내 접수</Link>
             {(demo || me.user) && <Link href="/partner">건축사</Link>}
             {(demo || me.role === "admin") && <Link href="/admin">관리</Link>}

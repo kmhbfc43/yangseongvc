@@ -10,6 +10,7 @@ export default function Footer() {
           <Link href="/check">1분 자가진단</Link>
           <Link href="/diagnosis">정밀진단</Link>
           <Link href="/calc">자세히 계산하기</Link>
+          <Link href="/qna">질의응답</Link>
           <Link href="/my">내 접수</Link>
           <Link href="/partner">건축사사무소 참여</Link>
           <Link href="/offices">참여 사무소 목록</Link>

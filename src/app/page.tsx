@@ -192,6 +192,7 @@ export default function Home() {
           {FAQ.map((f) => (
             <details key={f.q}><summary>{f.q}</summary><p>{f.a}</p></details>
           ))}
+          <p className="faq-more"><Link href="/qna">질문 더 보기 — 모아타운, 옥탑, 맹지, 주차장, 승인 취소 등 질의응답 →</Link></p>
         </div>
       </section>
 

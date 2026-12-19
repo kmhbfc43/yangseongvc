@@ -30,7 +30,7 @@ export const SURVEY_CHECKS: CheckItem[] = [
     ],
   },
   {
-    id: "road", cell: "s.road", group: "대지 현황", label: "도로와의 관계", basis: "법 제6조 제1항 제2호",
+    id: "road", cell: "s.road", group: "대지 현황", label: "도로와의 관계", basis: "법 제6조 제1항 제2호 · 시행령 제7조 (4m 도로 30m·소화전 20m 이내 등)",
     slots: [{ key: "w", label: "도로 폭", unit: "m", def: "4" }, { key: "d", label: "소화전 직선거리", unit: "m", def: "19" }],
     presets: [
       { id: "ok", result: "ok", text: "전면도로 3m 이상 확보 — 적합 (도로 {w}m)", defs: { w: "4" } },

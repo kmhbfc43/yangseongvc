@@ -769,3 +769,63 @@ details.lines summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .chip-select { border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 12px; font: inherit; font-size: 15px; color: var(--text); width: auto; max-width: 100%; }
 .chip-select.on { border-color: var(--ink); background: var(--ink); color: #fff; }
 .sheet-t tr.sheet-group td { background: #f3f5f8; }
+
+/* 질의응답 */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.qna header.site p { max-width: 40em; }
+.qna-search { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 20px; }
+.qna-search input { flex: 1 1 260px; font-size: 17px; padding: 12px 14px; }
+.qna-layout { display: grid; grid-template-columns: 200px 1fr; gap: 32px; align-items: start; }
+.qna-toc { position: sticky; top: 16px; font-size: 14.5px; }
+.qna-toc ol { list-style: none; margin: 0; padding: 0; }
+.qna-toc > ol > li { margin-bottom: 10px; }
+.qna-toc > ol > li > a { font-weight: 700; color: var(--ink); }
+.qna-toc ol ol { margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--line); }
+.qna-toc ol ol li { margin: 3px 0; }
+.qna-toc a { color: var(--text); text-decoration: none; }
+.qna-toc a:hover { text-decoration: underline; }
+.qna-cat { margin-bottom: 36px; scroll-margin-top: 16px; }
+.qna-cat h2 { margin: 0 0 4px; }
+.qna-cat > p { margin: 0 0 10px; }
+.qna-sub { margin-top: 18px; scroll-margin-top: 16px; }
+.qna-sub h3 { margin: 0 0 6px; font-size: 15px; color: var(--muted); }
+.qna-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.qna-list li { border-bottom: 1px solid var(--line); }
+.qna-list a { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 12px 4px; color: inherit; text-decoration: none; }
+.qna-list a:hover strong { text-decoration: underline; }
+.qna-list .pill { grid-row: span 2; align-self: start; margin: 2px 0 0; white-space: nowrap; }
+.qna-list strong { color: var(--ink); font-size: 16px; line-height: 1.45; }
+.qna-short { color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.qna-list.compact .pill { grid-row: auto; }
+.pill.v-possible { background: var(--ok-soft); color: var(--ok); }
+.pill.v-conditional { background: var(--warn-soft); color: var(--warn); }
+.pill.v-impossible { background: var(--bad-soft); color: var(--bad); }
+.pill.v-info { background: #eef1f5; color: var(--ink); }
+.qna-item .crumbs { margin: 4px 0 10px; color: var(--muted); }
+.qna-item .crumbs a { color: var(--muted); }
+.qna-item h1 { font-size: clamp(22px, 4vw, 28px); line-height: 1.35; margin: 0 0 12px; }
+.qna-lead { font-size: 17px; font-weight: 600; color: var(--ink); line-height: 1.55; margin: 0 0 16px; }
+.qna-lead .pill { margin: 0 4px 0 0; vertical-align: 2px; }
+.qna-item article p, .qna-item article li { max-width: 42em; line-height: 1.7; }
+.qna-item article h2 { font-size: 15px; margin: 22px 0 6px; }
+.qna-src { padding-left: 0; list-style: none; }
+.qna-src li { margin: 4px 0; font-size: 14.5px; }
+.tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 4px; background: #eef1f5; color: var(--ink); }
+.qna-h { font-size: 16px; margin: 24px 0 6px; }
+.qna-cta { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.qna-cta p { margin: 0; }
+@media (max-width: 760px) {
+  .qna-layout { grid-template-columns: 1fr; gap: 12px; }
+  .qna-toc { position: static; }
+  .qna-toc > ol { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .qna-toc ol ol { display: none; }
+  .qna-toc > ol > li { margin: 0; }
+}
+.faq-more { margin: 16px 0 0; }
+@media (max-width: 520px) {
+  nav.top .inner { padding: 8px 16px; row-gap: 6px; }
+  nav.top .links { gap: 6px 13px; font-size: 15px; }
+}
+@media (max-width: 380px) {
+  nav.top .links { gap: 6px 10px; font-size: 14.5px; }
+}

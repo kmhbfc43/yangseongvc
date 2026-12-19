@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { abs } from "@/seo";
+import { QNA } from "@/content/qna";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
@@ -10,6 +11,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/check", 0.9),
     page("/diagnosis", 0.8),
     page("/calc", 0.7),
+    page("/qna", 0.8),
+    ...QNA.map((x) => ({ url: abs(`/qna/${x.id}`), lastModified: new Date(x.updated), changeFrequency: "monthly" as const, priority: 0.6 })),
     page("/offices", 0.5),
     page("/partner", 0.4, "monthly"),
     page("/partner/terms", 0.2, "monthly"),
